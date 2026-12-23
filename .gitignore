@@ -1,0 +1,11 @@
+# build output
+build/
+dist/
+out/
+.vs/
+*.user
+
+private-infos/
+/tools/
+build-*/
+test-results/

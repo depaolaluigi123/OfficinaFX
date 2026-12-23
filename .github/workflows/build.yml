@@ -1,0 +1,108 @@
+# Builds and tests the plugins for Linux (three variants, 64-bit and 32-bit), macOS (64-bit) and
+# Windows (64-bit and 32-bit) with the same scripts
+# used locally. Pushing a tag also publishes the compressed files as a GitHub release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.variant }}, ${{ endsWith(matrix.variant, '-32bit') && '32-bit' || '64-bit' }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [standard, old_distros, manylinux2014,
+                  standard-32bit, old_distros-32bit, manylinux2014-32bit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version comes from the Git tags
+      - name: Build and test
+        run: bash scripts/linux/build.sh ${{ matrix.variant }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.variant }}
+          path: dist/linux-${{ matrix.variant }}/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (64-bit, universal)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install 7-Zip
+        run: command -v 7zz || command -v 7z || brew install sevenzip
+      - name: Build and test
+        run: bash scripts/macos/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-64bit
+          path: dist/macos/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (${{ matrix.bits }})
+    runs-on: windows-2022 # it has Visual Studio 2022, the version the script looks for
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - bits: 64-bit
+            dist: windows
+            arg: ''
+          - bits: 32-bit
+            dist: windows-32bit
+            arg: 32bit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build and test
+        shell: bash
+        run: bash scripts/windows/build.sh ${{ matrix.arg }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.bits == '32-bit' && '32bit' || '64bit' }}
+          path: dist/${{ matrix.dist }}/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release
+        run: sha256sum -- * > SHA256SUMS.txt
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+          fi
+          gh release upload "$TAG" release/* --clobber
