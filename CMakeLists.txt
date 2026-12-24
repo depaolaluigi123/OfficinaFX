@@ -59,8 +59,17 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 # ---------------------------------------------------------------- plugin formats
-# VST3 and LV2 (no Standalone, AU, VST2 or CLAP).
-set(OFX_PLUGIN_FORMATS VST3 LV2)
+# VST3 and LV2 (no Standalone, AU, VST2 or CLAP). The scripts can build only one of the two
+# (--format vst3|lv2): they always pass this variable, so a single-format build does not stay in the cache.
+set(OFX_PLUGIN_FORMATS "VST3;LV2" CACHE STRING "Plugin formats to build: VST3, LV2 or VST3;LV2")
+if(NOT OFX_PLUGIN_FORMATS)
+  message(FATAL_ERROR "OFX_PLUGIN_FORMATS is empty: use VST3, LV2 or VST3;LV2")
+endif()
+foreach(_format IN LISTS OFX_PLUGIN_FORMATS)
+  if(NOT _format MATCHES "^(VST3|LV2)$")
+    message(FATAL_ERROR "OFX_PLUGIN_FORMATS: unknown format '${_format}' (use VST3, LV2 or VST3;LV2)")
+  endif()
+endforeach()
 
 include(cmake/OfxJuce.cmake)   # compiles the JUCE modules once into the static library ofx_juce
 include(cmake/OfxPlugin.cmake) # ofx_add_plugin(), ofx_add_plugin_tests()

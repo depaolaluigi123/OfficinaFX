@@ -10,6 +10,7 @@ CLEAN=0
 JOBS=""
 ONLY=""
 TEST_KINDS=all      # unit | vst3 | lv2 | all
+FORMATS="VST3 LV2"  # plugin formats to build (--format vst3|lv2 keeps only one)
 NO_EDITOR=0
 OFX_MODE=${OFX_MODE:-build}   # test.sh sets "test": the build-only options are then rejected
 
@@ -33,6 +34,7 @@ HELP
     cat <<'HELP'
 Options:
   --only "A;B"    build only these plugins (folder names in plugins/)
+  --format F      build, test, compress and install only one format: vst3 or lv2 (default: both)
   --debug         Debug build instead of Release
   --no-tests      do not build or run the tests
   --build-only    build the plugins and the tests but do not run them (see scripts/test.sh)
@@ -51,10 +53,21 @@ HELP
 ofx_build_only_option() { [ "$OFX_MODE" != test ] || ofx_die "unknown option: $1 (see --help)"; }
 
 ofx_parse_options() {
+  local format
   while [ $# -gt 0 ]; do
     case "$1" in
       --only)       [ $# -ge 2 ] || ofx_die "--only needs a value"; ONLY="$2"; shift ;;
       --jobs)       [ $# -ge 2 ] || ofx_die "--jobs needs a value"; JOBS="$2"; shift ;;
+      --format)     ofx_build_only_option "$1"; [ $# -ge 2 ] || ofx_die "--format needs a value: vst3 or lv2"
+                    case "$2" in
+                      vst3|VST3) format=VST3 ;;
+                      lv2|LV2)   format=LV2 ;;
+                      *)         ofx_die "--format: unknown format '$2' (use vst3 or lv2)" ;;
+                    esac
+                    # The scripts that build one format pass it themselves: a different one is a mistake.
+                    [ "$FORMATS" = "VST3 LV2" ] || [ "$FORMATS" = "$format" ] ||
+                      ofx_die "--format given twice with different formats"
+                    FORMATS="$format"; shift ;;
       --debug)      CONFIG=Debug ;;
       --unit)       TEST_KINDS=unit ;;
       --vst3)       TEST_KINDS=vst3 ;;
@@ -69,11 +82,18 @@ ofx_parse_options() {
     esac
     shift
   done
+  case "$FORMATS $TEST_KINDS" in
+    "VST3 lv2") ofx_die "--lv2 runs the LV2 checks, but --format vst3 builds no LV2 plugin" ;;
+    "LV2 vst3") ofx_die "--vst3 runs the VST3 checks, but --format lv2 builds no VST3 plugin" ;;
+  esac
   case "$JOBS" in ""|*[!0-9]*) [ -z "$JOBS" ] || ofx_die "--jobs needs a number" ;; esac
   if [ -z "$JOBS" ]; then
     JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
   fi
 }
+
+# ofx_builds_format <VST3|LV2>: true when this build makes that format.
+ofx_builds_format() { case " $FORMATS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 ofx_require() { command -v "$1" >/dev/null 2>&1 || ofx_die "'$1' was not found. $2"; }
 
@@ -219,21 +239,27 @@ ofx_lv2_dir() {
 # installation are removed: the DAW would show those plugins twice.
 # The LV2 bundles, in the sibling folder OfficinaFX-LV2, go directly into the user's LV2 folder
 # (ofx_lv2_dir): LV2 hosts do not look into subfolders. Bundles with the same name are replaced.
+# Only the formats in FORMATS are installed (--format): the other folder is left as it is.
 ofx_install() {
   local bundle name vst3_dir="${2:?}" lv2_src lv2_dir
   local dest="$vst3_dir/OfficinaFX"
-  mkdir -p "$dest"
-  for bundle in "$1"/*.vst3; do
-    name="$(basename "$bundle")"
-    rm -rf "$dest/$name"
-    cp -R "$bundle" "$dest/"
-    rm -rf "$vst3_dir/$name"
-  done
-  if [ -f "$1/VERSION" ]; then cp "$1/VERSION" "$dest/"; fi
-  ofx_info "Installed the VST3 plugins in $dest"
+  if ofx_builds_format VST3; then
+    [ -d "$1" ] || ofx_die "no VST3 plugins to install in $1"
+    mkdir -p "$dest"
+    for bundle in "$1"/*.vst3; do
+      [ -d "$bundle" ] || continue
+      name="$(basename "$bundle")"
+      rm -rf "$dest/$name"
+      cp -R "$bundle" "$dest/"
+      rm -rf "$vst3_dir/$name"
+    done
+    if [ -f "$1/VERSION" ]; then cp "$1/VERSION" "$dest/"; fi
+    ofx_info "Installed the VST3 plugins in $dest"
+  fi
 
+  ofx_builds_format LV2 || return 0
   lv2_src="$(dirname "$1")/OfficinaFX-LV2"
-  [ -d "$lv2_src" ] || return 0
+  [ -d "$lv2_src" ] || ofx_die "no LV2 plugins to install in $lv2_src"
   lv2_dir="$(ofx_lv2_dir)"
   mkdir -p "$lv2_dir"
   for bundle in "$lv2_src"/*.lv2; do
@@ -355,10 +381,13 @@ plistlib.dump(d,open(p,"wb"))' "$plist"
 # (the LV2 plugins), each with the documents. dist/<dist name> gets only one archive per format:
 # <archive name>-VST3.7z with the OfficinaFX folder and <archive name>-LV2.7z with OfficinaFX-LV2
 # (a Debug build adds -debug at the end: <archive name>-VST3-debug.7z).
+# With --format only that format is built, packaged and compressed; the archive of the other format
+# from an earlier build stays in dist/<dist name>.
 ofx_build() {
-  local build_dir="$1" system="$2" install_dir="$3" archive_name="$4" tests=ON count lv2_count folder
+  local build_dir="$1" system="$2" install_dir="$3" archive_name="$4" tests=ON count=0 lv2_count=0 folder
   local dist_dir="$ROOT_DIR/dist/$2" package="$1/package/OfficinaFX" lv2_package="$1/package/OfficinaFX-LV2"
-  local debug="" archives=""
+  local debug="" archives="" cmake_formats format_names
+  local folders=()
   shift 4
   [ "$RUN_TESTS" -eq 1 ] || tests=OFF
   [ "$CONFIG" = Release ] || debug="-debug"
@@ -367,9 +396,14 @@ ofx_build() {
     rm -rf "$build_dir"
   fi
 
-  ofx_info "Configuring ($CONFIG) in $build_dir"
+  # Always passed, also with both formats: a value from an earlier --format build stays in the CMake cache.
+  cmake_formats="$(echo "$FORMATS" | tr ' ' ';')"
+  format_names="$(echo "$FORMATS" | sed 's/ / and /')"
+
+  ofx_info "Configuring ($CONFIG, $format_names) in $build_dir"
   cmake -S "$ROOT_DIR" -B "$build_dir" "$@" \
-    -DCMAKE_BUILD_TYPE="$CONFIG" -DOFX_BUILD_TESTS="$tests" -DOFX_ONLY="$ONLY"
+    -DCMAKE_BUILD_TYPE="$CONFIG" -DOFX_BUILD_TESTS="$tests" -DOFX_ONLY="$ONLY" \
+    -DOFX_PLUGIN_FORMATS="$cmake_formats"
 
   ofx_info "Building with $JOBS jobs"
   cmake --build "$build_dir" --config "$CONFIG" --parallel "$JOBS"
@@ -380,15 +414,25 @@ ofx_build() {
 
   ofx_info "Collecting the plugins"
   rm -rf "$package" "$lv2_package"
-  ofx_collect "$build_dir" VST3 vst3 "$package"
-  count=$COLLECTED
-  ofx_collect "$build_dir" LV2 lv2 "$lv2_package"
-  lv2_count=$COLLECTED
-  [ "$count" -gt 0 ] || ofx_die "no plugin was produced"
-  [ "$lv2_count" -eq "$count" ] || ofx_die "$count VST3 plugins but $lv2_count LV2 plugins were produced"
+  if ofx_builds_format VST3; then
+    ofx_collect "$build_dir" VST3 vst3 "$package"
+    count=$COLLECTED
+    [ "$count" -gt 0 ] || ofx_die "no VST3 plugin was produced"
+    folders+=("$package")
+  fi
+  if ofx_builds_format LV2; then
+    ofx_collect "$build_dir" LV2 lv2 "$lv2_package"
+    lv2_count=$COLLECTED
+    [ "$lv2_count" -gt 0 ] || ofx_die "no LV2 plugin was produced"
+    folders+=("$lv2_package")
+  fi
+  if ofx_builds_format VST3 && ofx_builds_format LV2; then
+    [ "$lv2_count" -eq "$count" ] || ofx_die "$count VST3 plugins but $lv2_count LV2 plugins were produced"
+  fi
+  [ "$count" -gt 0 ] || count=$lv2_count
   [ -z "${OFX_MAX_GLIBC:-}" ] || ofx_check_glibc "$(dirname "$package")" "$OFX_MAX_GLIBC"
   # Every archive is complete on its own: the README, the license, the notices and the version.
-  for folder in "$package" "$lv2_package"; do
+  for folder in "${folders[@]}"; do
     cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$folder/"
     cp "$ROOT_DIR/LICENSE" "$folder/LICENSE.txt"
     cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$folder/"
@@ -396,13 +440,18 @@ ofx_build() {
   done
   ofx_apply_icons "$package" "$system"
 
-  ofx_info "Compressing $count plugins (one archive for VST3, one for LV2)"
-  rm -rf "$dist_dir"
+  ofx_info "Compressing $count plugins (one archive per format: $format_names)"
+  # A build of both formats replaces the whole folder; a --format build only its own archive.
+  if ofx_builds_format VST3 && ofx_builds_format LV2; then rm -rf "$dist_dir"; fi
   mkdir -p "$dist_dir"
-  ofx_archive "$(dirname "$package")" "$dist_dir/$archive_name-VST3$debug" "$(basename "$package")"
-  archives="${ARCHIVE#"$ROOT_DIR"/}"
-  ofx_archive "$(dirname "$lv2_package")" "$dist_dir/$archive_name-LV2$debug" "$(basename "$lv2_package")"
-  archives="$archives and ${ARCHIVE#"$ROOT_DIR"/}"
+  if ofx_builds_format VST3; then
+    ofx_archive "$(dirname "$package")" "$dist_dir/$archive_name-VST3$debug" "$(basename "$package")"
+    archives="${ARCHIVE#"$ROOT_DIR"/}"
+  fi
+  if ofx_builds_format LV2; then
+    ofx_archive "$(dirname "$lv2_package")" "$dist_dir/$archive_name-LV2$debug" "$(basename "$lv2_package")"
+    archives="${archives:+$archives and }${ARCHIVE#"$ROOT_DIR"/}"
+  fi
   ofx_info "Done: $count plugins in $archives"
   [ "$INSTALL" -eq 0 ] || ofx_install "$package" "$install_dir"
 }
