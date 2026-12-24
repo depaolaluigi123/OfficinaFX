@@ -19,7 +19,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** GUI thread: copies up to maxN queued output samples (for the goniometer); returns the count. */
     int popScope (float* l, float* r, int maxN) noexcept;

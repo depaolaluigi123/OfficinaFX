@@ -23,7 +23,7 @@ public:
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
     bool acceptsMidi() const override { return true; }
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Snapshot for the display (any thread): pitches are MIDI note numbers (< 0 = nothing). */
     struct Reading

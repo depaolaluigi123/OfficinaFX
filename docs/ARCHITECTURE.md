@@ -77,7 +77,9 @@ a new plugin that needs one can include it instead of writing it again.
 ## ofx_core
 - `OfxProcessor` (derives from `juce::AudioProcessor`): manages buses (stereo main, optional sidechain),
   `AudioProcessorValueTreeState`, the `mono` parameter, an internal `bypass` parameter, state saving
-  (XML with an `ofxVersion` attribute), latency.
+  (XML with an `ofxVersion` attribute), latency. In LV2 only, the factory presets are also the plugin's programs
+  (JUCE lists them as LV2 presets), and `isSidechainConnected()` treats the sidechain as connected only once it has
+  carried a signal (LV2 cannot tell an unconnected port from silence); in VST3 there is one unnamed program, as before.
 - `PresetManager`: factory presets defined in code (values chosen by us) + user presets in
   `<User Documents>/OfficinaFX/<Plugin>/*.ofxpreset` (XML).
 - `MeterSource`: atomic values (peak in/out, gain reduction) written by the audio thread and read by the GUI at 30 Hz.
@@ -126,8 +128,9 @@ ctest --test-dir build -C Release
   JUCE again).
 - LV2: JUCE writes the `.ttl` files of each bundle after linking, by loading the plugin with its `juce_lv2_helper`
   (so LV2 is built on the system it is for, like everything else). `cmake/OfxJuce.cmake` compiles the plugins with a
-  copy of JUCE's LV2 wrapper that fixes one bug of 7.0.12 (an unconnected optional input, such as the sidechain, made
-  the plugin crash); the JUCE folder itself is not changed. On Linux each format exports only its own entry points
+  copy of JUCE's LV2 wrapper with three fixes for 7.0.12: an unconnected optional input, such as the sidechain, is
+  silence instead of a crash; a host value that the plugin rounds to its step is sent back to the host; continuous
+  parameters with a linear step declare `pprop:rangeSteps`. The JUCE folder itself is not changed. On Linux each format exports only its own entry points
   (`cmake/vst3-linux.map`, `cmake/lv2-linux.map`).
 
 ## How to add a plugin
@@ -192,7 +195,8 @@ process once, copy to both), never output NaN/Inf, no allocation or locks in `pr
 
 **4. Presets.** `std::vector<core::FactoryPreset>` with `{ "Name", { { id, realValue }, ... } }` (first entry `"Default"`,
 `{}`); parameters not listed keep their default; choices use the item index. Create
-`core::PresetManager presets (apvts, "MyFx", makeFactoryPresets())` as a processor member and expose `getPresets()`.
+`core::PresetManager presets (apvts, "MyFx", makeFactoryPresets())` as a processor member and override `getPresets()`
+(declared by `OfxProcessor`; in LV2 the factory presets become the plugin's LV2 presets).
 
 **5. Strings (English + Italian), registered by the plugin itself.** In `src/MyFxStrings.cpp`:
 ```cpp

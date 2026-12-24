@@ -3,6 +3,7 @@
 
 #include <ofx/core/MeterSource.h>
 #include <ofx/core/ParamHelpers.h>
+#include <ofx/core/PresetManager.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -32,6 +33,8 @@ public:
 
     APVTS& getState() noexcept { return apvts; }
     MeterSource& getMeters() noexcept { return meters; }
+    /** The plugin's presets (factory first, then the user's), shown by the editor's preset bar. */
+    virtual PresetManager& getPresets() noexcept = 0;
 
     // AudioProcessor
     const juce::String getName() const override { return pluginName; }
@@ -40,10 +43,13 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    /** Programs: in LV2 the factory presets are also the plugin's programs, which JUCE lists as LV2
+        presets (pset:Preset) in the manifest, so that hosts show them in their preset menu. In every
+        other format there is a single unnamed program, as before: the VST3 side does not change. */
+    int getNumPrograms() override;
+    int getCurrentProgram() override;
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override;
     void changeProgramName (int, const juce::String&) override {}
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
@@ -80,6 +86,12 @@ protected:
     /** Sidechain bus buffer if the host enabled it, otherwise nullptr-equivalent (0 channels). */
     bool isSidechainActive() const;
 
+    /** Like isSidechainActive(), but in LV2 also requires that the sidechain has carried a signal
+        since the last prepareToPlay(). In LV2 the sidechain ports always exist and the plugin cannot
+        tell whether the host routed anything to them (an unconnected port is silence), so a plugin
+        that switches its behaviour on the sidechain (Phase Align, EQ Match) uses this instead. */
+    bool isSidechainConnected() const;
+
     /** Largest latency (samples) the plugin will ever report; the default covers one second at
         the current sample rate. Call before prepareToPlay() finishes (e.g. from prepareDsp()). */
     void reserveBypassLatency (int maxLatencySamples);
@@ -93,7 +105,10 @@ private:
     void pushDry (const juce::AudioBuffer<float>& buffer, int numSamples) noexcept;
     void readDry (float* dest, int channel, int numSamples, int delay) const noexcept;
 
+    bool programsArePresets() const noexcept { return wrapperType == wrapperType_LV2; }
+
     juce::String pluginName;
+    bool sidechainSignalSeen = false; // LV2: the sidechain carried a signal (audio thread)
     std::atomic<float>* monoValue = nullptr;
     std::atomic<float>* bypassValue = nullptr;
     juce::AudioProcessorParameter* bypassParam = nullptr;

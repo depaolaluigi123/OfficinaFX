@@ -30,7 +30,7 @@ Ogni plugin è descritto in `plugins/<Nome>/SPEC-it.md`.
 
 ## Installazione
 
-Estrai il file `.7z` del tuo sistema (se il sistema non riesce ad aprirlo, installa [7-Zip](https://www.7-zip.org); su Debian/Ubuntu `sudo apt install p7zip-full`, su macOS `brew install sevenzip`). Contiene due cartelle: `OfficinaFX` con i plugin VST3 e `OfficinaFX-LV2` con i plugin LV2. Installa il formato che usa la tua DAW, oppure entrambi.
+Estrai il file `.7z` del tuo sistema (se il sistema non riesce ad aprirlo, installa [7-Zip](https://www.7-zip.org); su Debian/Ubuntu `sudo apt install p7zip-full`, su macOS `brew install sevenzip`). Per ogni sistema ci sono due archivi, uno per formato: `…-VST3.7z` contiene la cartella `OfficinaFX` con i plugin VST3, `…-LV2.7z` la cartella `OfficinaFX-LV2` con i plugin LV2. Scarica il formato che usa la tua DAW, oppure entrambi.
 
 **VST3.** Copia la cartella `OfficinaFX`, così com'è, in una di queste cartelle:
 
@@ -55,12 +55,13 @@ Ogni plugin è una cartella intera (per esempio `OfficinaFX/Officina Delay.vst3`
 
 Valgono le stesse regole: scegli 64 o 32 bit in base alla tua DAW, tieni intera ogni cartella `.lv2` ed elimina le copie più vecchie degli stessi plugin.
 
-In LV2 l'ingresso sidechain di un plugin è sempre presente, anche quando non vi è collegato nulla, e il plugin non può distinguere i due casi. Phase Align allinea quindi l'ingresso principale con il sidechain (non il suo canale sinistro con il destro) ed EQ Match impara il riferimento dal sidechain: negli host LV2 collega un segnale al loro sidechain.
+In LV2 l'ingresso sidechain di un plugin è sempre presente, anche quando non vi è collegato nulla. Phase Align ed EQ Match lo usano quindi solo quando porta un segnale: fino ad allora Phase Align allinea il canale sinistro con il destro ed EQ Match impara il riferimento dall'ingresso principale, come in VST3 senza sidechain. I preset di fabbrica compaiono anche nel menu dei preset degli host LV2.
 
 Per esempio, su Linux:
 
 ```
-7z x OfficinaFX-linux-64bit.7z
+7z x OfficinaFX-linux-64bit-VST3.7z
+7z x OfficinaFX-linux-64bit-LV2.7z
 mkdir -p ~/.vst3 ~/.lv2
 cp -r OfficinaFX ~/.vst3/
 cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/
@@ -92,19 +93,21 @@ Serve CMake 3.22 o successivo (le immagini Docker lo contengono già). La prima 
 
 Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni indicate sotto. Su Linux `build_and_install.sh` compila una sola variante: la `standard`, o una più vecchia se il tuo sistema lo richiede. Installa tutti i plugin VST3 nella sottocartella `OfficinaFX` della tua cartella VST3 (su Linux `~/.vst3/OfficinaFX/`, la stessa cartella degli archivi) e i plugin LV2 direttamente nella tua cartella LV2 (su Linux `~/.lv2/`, su macOS `~/Library/Audio/Plug-Ins/LV2/`, su Windows `%APPDATA%\LV2\`), e sostituisce quelli già installati con lo stesso nome (anche i VST3 che si trovano direttamente nella cartella VST3); se un test fallisce, non installa nulla.
 
-`build.sh` compila per tutti i sistemi possibili sul tuo computer, esegue i test e mette in `dist/` un file compresso per sistema, con tutti i plugin, un `README.txt` e la versione. Per scegliere un solo sistema basta nominarlo: `bash scripts/build.sh linux`. Si può anche avviare direttamente `scripts/<sistema>/build.sh`.
+`build.sh` compila per tutti i sistemi possibili sul tuo computer, esegue i test e mette in `dist/` due file compressi per sistema, uno con i plugin VST3 e uno con i plugin LV2, ciascuno con un `README.txt`, le licenze e la versione. Per scegliere un solo sistema basta nominarlo: `bash scripts/build.sh linux`. Si può anche avviare direttamente `scripts/<sistema>/build.sh`.
 
-| Sistema | File |
+| Sistema | File (`<formato>` è `VST3` o `LV2`) |
 |---|---|
-| Linux 64 bit | `dist/linux-<variante>/OfficinaFX-linux-64bit[-<variante>].7z` |
-| Linux 32 bit | `dist/linux-<variante>-32bit/OfficinaFX-linux-32bit[-<variante>].7z` |
-| Windows 64 bit | `dist/windows/OfficinaFX-windows-64bit.7z` |
-| Windows 32 bit | `dist/windows-32bit/OfficinaFX-windows-32bit.7z` |
-| macOS (solo 64 bit) | `dist/macos/OfficinaFX-macos-64bit-universal.7z` |
+| Linux 64 bit | `dist/linux-<variante>/OfficinaFX-linux-64bit[-<variante>]-<formato>.7z` |
+| Linux 32 bit | `dist/linux-<variante>-32bit/OfficinaFX-linux-32bit[-<variante>]-<formato>.7z` |
+| Windows 64 bit | `dist/windows/OfficinaFX-windows-64bit-<formato>.7z` |
+| Windows 32 bit | `dist/windows-32bit/OfficinaFX-windows-32bit-<formato>.7z` |
+| macOS (solo 64 bit) | `dist/macos/OfficinaFX-macos-64bit-universal-<formato>.7z` |
+
+Una compilazione Debug aggiunge `-debug` alla fine, ad esempio `OfficinaFX-windows-64bit-VST3-debug.7z`.
 
 `build.sh` compila le versioni a 64 bit. Quelle a 32 bit si compilano a richiesta (vedi sotto) e le compila GitHub Actions.
 
-I plugin non compressi restano in `package/OfficinaFX/` (VST3) e `package/OfficinaFX-LV2/` (LV2) dentro la cartella di compilazione. Se un test fallisce, il file di quel sistema o di quella variante non viene creato.
+I plugin non compressi restano in `package/OfficinaFX/` (VST3) e `package/OfficinaFX-LV2/` (LV2) dentro la cartella di compilazione. Se un test fallisce, i file di quel sistema o di quella variante non vengono creati.
 
 ### Varianti per Linux
 

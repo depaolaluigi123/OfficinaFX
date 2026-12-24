@@ -17,7 +17,7 @@ public:
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
 
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Latency reported to the host for the current crossover mode and look-ahead. */
     int computeLatency() const noexcept;

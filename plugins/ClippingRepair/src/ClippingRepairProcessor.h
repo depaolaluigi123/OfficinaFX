@@ -17,7 +17,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Pure function on two count arrays (positive and negative samples, 0.1 dB bins from -40 dBFS). */
     static Finding findClipping (const Counts& positive, const Counts& negative) noexcept

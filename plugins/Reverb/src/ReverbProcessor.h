@@ -28,7 +28,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return 31.0; }
 
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Parameters as the engine sees them (also used by the editor's displays). */
     Params readParams (double bpm) const noexcept;

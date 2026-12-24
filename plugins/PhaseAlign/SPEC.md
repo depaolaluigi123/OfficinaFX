@@ -27,7 +27,8 @@ input, with the suite-wide `mono` and `bypass` parameters. No latency. Original 
 
 ## Behaviour
 
-- Align: A = main input, B = sidechain input when it is enabled, otherwise A = left and B = right channel of the main
+- Align: A = main input, B = sidechain input when it is enabled (in LV2: once it
+  has carried a signal, since LV2 cannot tell an unconnected sidechain from silence), otherwise A = left and B = right channel of the main
   input (the monitor signal is then sent to both outputs). Per path: gain and polarity, two allpass sections, delay.
   Allpass sections have exactly unity magnitude (1st order, RBJ 2nd order, shelf = two 1st-order sections).
 - Negative delay: the earliest path never goes below zero; if the smaller delay is negative, both paths are delayed by its

@@ -14,7 +14,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Current source position on the plane and run state (for the editor and the tests). */
     float getDotX() const noexcept { return engine.dotX.load (std::memory_order_relaxed); }

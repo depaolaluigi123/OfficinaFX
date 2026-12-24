@@ -17,7 +17,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Values published for the GUI and the tests (channel 0 / 1). */
     float getModulatedCutoff (int ch = 0) const noexcept { return modCutoff[(size_t) ch].load(); }

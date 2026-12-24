@@ -29,6 +29,7 @@ public:
     DummyProcessor() : OfxProcessor (makeBuses(), "GuiTestDummy", makeLayout()) {}
     bool hasEditor() const override { return false; }
     juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    ofx::core::PresetManager& getPresets() noexcept override { return presets; }
 
 protected:
     void prepareDsp (double, int) override {}
@@ -51,6 +52,8 @@ private:
         layout.add (ofx::core::makeBool ("byp1", "Bypass 1", false));
         return layout;
     }
+
+    ofx::core::PresetManager presets { apvts, "GuiTestDummy", {} };
 };
 
 /** Renders a component and reports how many distinct pixels it painted. */

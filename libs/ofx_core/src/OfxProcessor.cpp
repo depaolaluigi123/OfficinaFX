@@ -46,6 +46,37 @@ bool OfxProcessor::isSidechainActive() const
     return bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() == 2;
 }
 
+bool OfxProcessor::isSidechainConnected() const
+{
+    return isSidechainActive() && (wrapperType != wrapperType_LV2 || sidechainSignalSeen);
+}
+
+int OfxProcessor::getNumPrograms()
+{
+    return programsArePresets() ? juce::jmax (1, getPresets().getNumFactory()) : 1;
+}
+
+int OfxProcessor::getCurrentProgram()
+{
+    if (! programsArePresets())
+        return 0;
+    const int index = getPresets().getCurrentIndex();
+    return index >= 0 && index < getPresets().getNumFactory() ? index : 0;
+}
+
+void OfxProcessor::setCurrentProgram (int index)
+{
+    if (programsArePresets() && index >= 0 && index < getPresets().getNumFactory())
+        getPresets().loadPreset (index);
+}
+
+const juce::String OfxProcessor::getProgramName (int index)
+{
+    if (programsArePresets() && index >= 0 && index < getPresets().getNumFactory())
+        return getPresets().getAllNames()[index];
+    return {};
+}
+
 void OfxProcessor::reserveBypassLatency (int maxLatencySamples)
 {
     reservedLatency = juce::jmax (reservedLatency, maxLatencySamples);
@@ -55,6 +86,7 @@ void OfxProcessor::prepareToPlay (double sampleRate, int maxBlockSize)
 {
     maxBlock = juce::jmax (1, maxBlockSize);
     reservedLatency = 0;
+    sidechainSignalSeen = false;
     prepareDsp (sampleRate, maxBlock);
 
     const int needed = juce::jmax (reservedLatency, (int) std::ceil (sampleRate)) + maxBlock + 1;
@@ -103,6 +135,11 @@ void OfxProcessor::processInternal (juce::AudioBuffer<float>& buffer, bool bypas
     const int n = buffer.getNumSamples();
     if (n == 0)
         return;
+
+    // LV2: the sidechain counts as connected once it has carried any signal (see isSidechainConnected).
+    if (wrapperType == wrapperType_LV2 && ! sidechainSignalSeen && buffer.getNumChannels() >= 4)
+        for (int ch = 2; ch < 4 && ! sidechainSignalSeen; ++ch)
+            sidechainSignalSeen = buffer.getMagnitude (ch, 0, n) > 0.0f;
 
     if (dryRing[0].empty()) // prepareToPlay() not called: behave as a plain switch
     {

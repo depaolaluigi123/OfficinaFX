@@ -20,7 +20,7 @@ public:
     bool hasEditor() const override { return true; }
     bool acceptsMidi() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** MIDI input (audio thread, or any thread while no audio runs). Applied at the start of the next block. */
     void handleMidi (const juce::MidiBuffer& midi) noexcept;

@@ -52,25 +52,25 @@ target_compile_definitions(ofx_juce PUBLIC
 # The module sources are third-party code compiled with the project flags but without warnings.
 set_target_properties(ofx_juce PROPERTIES FOLDER "OfficinaFX/libs")
 
-# ---------------------------------------------------------------- fix in the LV2 plugin wrapper
-# JUCE 7.0.12 declares the ports of a bus that is disabled by default (the optional sidechain) as
-# lv2:connectionOptional, so a host may leave them unconnected (a null pointer), but then copies every
-# input port into the processing buffer without checking: the plugin crashes in such a host (JUCE's
-# own LV2 host does it). The plugins compile a copy of the wrapper in which an unconnected input is
-# silence. The JUCE source tree is not modified, so this also works with OFX_JUCE_DIR.
-get_target_property(_ofx_lv2_sources juce_audio_plugin_client_LV2 INTERFACE_SOURCES)
-set(_ofx_lv2_fixed_sources)
-set(_ofx_lv2_fixed_dir "${CMAKE_BINARY_DIR}/juce_fixed/juce_audio_plugin_client")
-foreach(_f IN LISTS _ofx_lv2_sources)
-  if(_f MATCHES "juce_audio_plugin_client_LV2\\.(cpp|mm)$")
-    get_filename_component(_ofx_lv2_dir "${_f}" DIRECTORY)
-    file(READ "${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp" _ofx_lv2_code)
-    string(REPLACE "\r\n" "\n" _ofx_lv2_code "${_ofx_lv2_code}") # the JUCE sources use CRLF
-    set(_ofx_lv2_old [=[
+# ---------------------------------------------------------------- fixes in the LV2 plugin wrapper
+# The plugins compile a copy of JUCE 7.0.12's LV2 wrapper, made here at configure time, with three
+# fixes. The JUCE source tree is not modified, so this also works with OFX_JUCE_DIR. If a future JUCE
+# version no longer contains one of the patched lines, configure stops: review the fixes then.
+#  1. JUCE declares the ports of a bus that is disabled by default (the optional sidechain) as
+#     lv2:connectionOptional, so a host may leave them unconnected (a null pointer), but then copies
+#     every input port into the processing buffer without checking: the plugin crashes in such a host
+#     (JUCE's own LV2 host does it). An unconnected input is now silence.
+#  2. A value set by the host that the plugin rounds to its step (a stepped control) was never sent
+#     back, so the host's slider could stay between two steps. The rounded value is now reported.
+#  3. dsp.ttl declares pprop:rangeSteps for the continuous parameters that have a linear step, so
+#     host sliders move by the plugin's steps (choices and switches already list their values).
+# Each fix is a pair of variables, _ofx_lv2_old_<n> and _ofx_lv2_new_<n> (not a list: the code has ';').
+set(_ofx_lv2_fixes 1 2 3)
+set(_ofx_lv2_old_1 [=[
         for (auto i = 0, end = processor->getTotalNumInputChannels(); i < end; ++i)
             audio.copyFrom (i, 0, ports.getBufferForAudioInput (i), audio.getNumSamples());
 ]=])
-    set(_ofx_lv2_new [=[
+set(_ofx_lv2_new_1 [=[
         for (auto i = 0, end = processor->getTotalNumInputChannels(); i < end; ++i)
         {
             if (const auto* input = ports.getBufferForAudioInput (i)) // OfficinaFX: optional ports may be null
@@ -79,12 +79,62 @@ foreach(_f IN LISTS _ofx_lv2_sources)
                 audio.clear (i, 0, audio.getNumSamples());
         }
 ]=])
-    string(FIND "${_ofx_lv2_code}" "${_ofx_lv2_old}" _ofx_lv2_at)
-    if(_ofx_lv2_at EQUAL -1)
-      message(FATAL_ERROR "cmake/OfxJuce.cmake: the LV2 wrapper of this JUCE version is not the expected one "
-                          "(${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp): review the LV2 fix")
-    endif()
-    string(REPLACE "${_ofx_lv2_old}" "${_ofx_lv2_new}" _ofx_lv2_code "${_ofx_lv2_code}")
+set(_ofx_lv2_old_2 [=[
+                ScopedValueSetter<bool> scope (ignoreCallbacks, true);
+                param->setValueNotifyingHost (scaledValue);
+            }
+]=])
+set(_ofx_lv2_new_2 [=[
+                {
+                    ScopedValueSetter<bool> scope (ignoreCallbacks, true);
+                    param->setValueNotifyingHost (scaledValue);
+                }
+
+                // OfficinaFX: a value that the plugin rounded to its step goes back to the host.
+                if (! approximatelyEqual (scaledValue, param->getValue()))
+                    stateCache.setValueAndBits (it->second, param->getValue(), newClientValue);
+            }
+]=])
+set(_ofx_lv2_old_3 [=[
+            if (param.isDiscrete() && 2 <= numSteps && numSteps < stepLimit)
+]=])
+set(_ofx_lv2_new_3 [=[
+            // OfficinaFX: a continuous parameter with a linear step declares it, so that host sliders
+            // move by the plugin's steps.
+            if (const auto* stepped = dynamic_cast<const RangedAudioParameter*> (&param);
+                stepped != nullptr && ! param.isDiscrete())
+            {
+                const auto& range = stepped->getNormalisableRange();
+
+                if (range.interval > 0.0f && approximatelyEqual (range.skew, 1.0f))
+                {
+                    const auto steps = roundToInt ((range.end - range.start) / range.interval) + 1;
+
+                    if (2 <= steps && steps <= 1000000)
+                        os << " ;\n"
+                              "\tpprop:rangeSteps " << steps;
+                }
+            }
+
+            if (param.isDiscrete() && 2 <= numSteps && numSteps < stepLimit)
+]=])
+
+get_target_property(_ofx_lv2_sources juce_audio_plugin_client_LV2 INTERFACE_SOURCES)
+set(_ofx_lv2_fixed_sources)
+set(_ofx_lv2_fixed_dir "${CMAKE_BINARY_DIR}/juce_fixed/juce_audio_plugin_client")
+foreach(_f IN LISTS _ofx_lv2_sources)
+  if(_f MATCHES "juce_audio_plugin_client_LV2\\.(cpp|mm)$")
+    get_filename_component(_ofx_lv2_dir "${_f}" DIRECTORY)
+    file(READ "${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp" _ofx_lv2_code)
+    string(REPLACE "\r\n" "\n" _ofx_lv2_code "${_ofx_lv2_code}") # the JUCE sources use CRLF
+    foreach(_n IN LISTS _ofx_lv2_fixes)
+      string(FIND "${_ofx_lv2_code}" "${_ofx_lv2_old_${_n}}" _ofx_lv2_at)
+      if(_ofx_lv2_at EQUAL -1)
+        message(FATAL_ERROR "cmake/OfxJuce.cmake: the LV2 wrapper of this JUCE version is not the expected one "
+                            "(${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp): review LV2 fix ${_n}")
+      endif()
+      string(REPLACE "${_ofx_lv2_old_${_n}}" "${_ofx_lv2_new_${_n}}" _ofx_lv2_code "${_ofx_lv2_code}")
+    endforeach()
     file(CONFIGURE OUTPUT "${_ofx_lv2_fixed_dir}/juce_audio_plugin_client_LV2.cpp" CONTENT "${_ofx_lv2_code}" @ONLY)
     if(_f MATCHES "\\.mm$")
       # macOS compiles the wrapper as Objective-C++, through a file that includes the .cpp.

@@ -19,7 +19,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Slow LFO phase (cycles) at the end of the last block; for the editor's animation. */
     float getLfoPhase() const noexcept { return lfoPhase.load(); }

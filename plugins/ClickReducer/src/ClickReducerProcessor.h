@@ -16,7 +16,7 @@ public:
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
     void setStateInformation (const void* data, int sizeInBytes) override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
     ColumnFifo& getColumnFifo() noexcept { return columns; }
 
 protected:

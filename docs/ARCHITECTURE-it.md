@@ -77,7 +77,10 @@ un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
 ## ofx_core
 - `OfxProcessor` (deriva da `juce::AudioProcessor`): gestisce bus (main stereo, sidechain opzionale),
   `AudioProcessorValueTreeState`, parametro `mono`, parametro `bypass` interno, salvataggio stato
-  (XML con attributo `ofxVersion`), latenza.
+  (XML con attributo `ofxVersion`), latenza. Solo in LV2 i preset di fabbrica sono anche i programmi del plugin
+  (JUCE li elenca come preset LV2) e `isSidechainConnected()` considera collegato il sidechain solo dopo che ha
+  portato un segnale (LV2 non distingue una porta non collegata dal silenzio); in VST3 c'è un solo programma senza
+  nome, come prima.
 - `PresetManager`: preset di fabbrica definiti nel codice (valori scelti da noi) + preset utente in
   `<Documenti utente>/OfficinaFX/<Plugin>/*.ofxpreset` (XML).
 - `MeterSource`: valori atomici (peak in/out, riduzione di guadagno) scritti dall'audio thread e letti dalla GUI a 30 Hz.
@@ -126,8 +129,10 @@ ctest --test-dir build -C Release
   esiste, così le altre cartelle di build non riscaricano JUCE).
 - LV2: JUCE scrive i file `.ttl` di ogni bundle dopo il link, caricando il plugin con il suo `juce_lv2_helper`
   (quindi LV2 si compila sul sistema a cui è destinato, come tutto il resto). `cmake/OfxJuce.cmake` compila i plugin
-  con una copia del wrapper LV2 di JUCE che corregge un difetto della 7.0.12 (un ingresso opzionale non collegato,
-  come il sidechain, faceva andare in crash il plugin); la cartella di JUCE non viene modificata. Su Linux ogni
+  con una copia del wrapper LV2 di JUCE con tre correzioni per la 7.0.12: un ingresso opzionale non collegato, come il
+  sidechain, è silenzio invece di un crash; un valore dell'host che il plugin arrotonda al suo passo viene rimandato
+  all'host; i parametri continui con un passo lineare dichiarano `pprop:rangeSteps`. La cartella di JUCE non viene
+  modificata. Su Linux ogni
   formato esporta solo i propri punti di ingresso (`cmake/vst3-linux.map`, `cmake/lv2-linux.map`).
 
 ## Come aggiungere un plugin
@@ -192,7 +197,8 @@ Pubblica i valori dei meter con `meters.holdMax (slot, dB)` (audio thread) e leg
 
 **4. Preset.** `std::vector<core::FactoryPreset>` con `{ "Nome", { { id, valoreReale }, ... } }` (prima voce `"Default"`,
 `{}`); i parametri non elencati restano al default; le scelte usano l'indice della voce. Crea
-`core::PresetManager presets (apvts, "MyFx", makeFactoryPresets())` come membro del processor ed esponi `getPresets()`.
+`core::PresetManager presets (apvts, "MyFx", makeFactoryPresets())` come membro del processor e ridefinisci `getPresets()`
+(dichiarato da `OfxProcessor`; in LV2 i preset di fabbrica diventano i preset LV2 del plugin).
 
 **5. Stringhe (inglese + italiano), registrate dal plugin stesso.** In `src/MyFxStrings.cpp`:
 ```cpp

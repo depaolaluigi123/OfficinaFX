@@ -18,7 +18,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return 0.5; }
 
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Latency for the current settings: the Tape ADT mode with the copy in front of the source delays the source. */
     int computeLatency() const noexcept;
