@@ -88,10 +88,12 @@ CMake must be 3.22 or newer (the Docker images already have it). The first build
 
 ```
 ./build.sh                # every version this computer can build, compressed in dist/
-./build_and_install.sh    # only the version for this computer, installed in your VST3 and LV2 folders
+./build_and_install.sh        # only the version for this computer, installed in your VST3 and LV2 folders
+./build_and_install_vst3.sh   # the same, but builds and installs only the VST3 plugins
+./build_and_install_lv2.sh    # the same, but builds and installs only the LV2 plugins
 ```
 
-They call the scripts with the same names in `scripts/` and accept the options below. On Linux `build_and_install.sh` builds one variant only: `standard`, or an older one if your system needs it. It installs all the VST3 plugins in the `OfficinaFX` subfolder of your VST3 folder (on Linux `~/.vst3/OfficinaFX/`, the same folder the archives contain) and the LV2 plugins directly in your LV2 folder (on Linux `~/.lv2/`, on macOS `~/Library/Audio/Plug-Ins/LV2/`, on Windows `%APPDATA%\LV2\`), and replaces the installed ones with the same name (also VST3 plugins directly in the VST3 folder); if a test fails, it installs nothing.
+They call the scripts with the same names in `scripts/` and accept the options below. On Linux `build_and_install.sh` builds one variant only: `standard`, or an older one if your system needs it. It installs all the VST3 plugins in the `OfficinaFX` subfolder of your VST3 folder (on Linux `~/.vst3/OfficinaFX/`, the same folder the archives contain) and the LV2 plugins directly in your LV2 folder (on Linux `~/.lv2/`, on macOS `~/Library/Audio/Plug-Ins/LV2/`, on Windows `%APPDATA%\LV2\`), and replaces the installed ones with the same name (also VST3 plugins directly in the VST3 folder); if a test fails, it installs nothing. `build_and_install_vst3.sh` and `build_and_install_lv2.sh` compile, test and install only their format (they pass `--format vst3` or `--format lv2`), so they are faster; the plugins of the other format already installed are left as they are.
 
 `build.sh` builds for every system your computer can build for, runs the tests and puts two compressed files per system in `dist/`, one with the VST3 plugins and one with the LV2 plugins, each with a `README.txt`, the licenses and the version. To choose one system, name it: `bash scripts/build.sh linux`. You can also run `scripts/<system>/build.sh` directly.
 
@@ -130,6 +132,7 @@ Each variant also exists in a 32-bit form (`standard-32bit`, `old_distros-32bit`
 | Option | Effect |
 |---|---|
 | `--only "Delay;Reverb"` | builds only these plugins (folder names in `plugins/`) |
+| `--format vst3` / `--format lv2` | builds, tests, compresses and installs only that format (default: both). `dist/` then gets only that format's archive; the other one, from an earlier build, stays |
 | `--no-tests` | skips the tests |
 | `--build-only` | builds plugins and tests but does not run them |
 | `--unit` / `--vst3` / `--lv2` | run only the unit tests / only the VST3 checks / only the LV2 checks |
@@ -169,7 +172,7 @@ bash scripts/test.sh old_distros     # Linux: name the variant to test (default:
 
 - `plugins/`: one folder per plugin, with its source, tests and SPEC.
 - `libs/`: shared code (`ofx_dsp`, `ofx_core`, `ofx_gui`, `ofx_test`).
-- `build.sh`, `build_and_install.sh`: shortcuts for the scripts with the same names in `scripts/`.
+- `build.sh`, `build_and_install.sh`, `build_and_install_vst3.sh`, `build_and_install_lv2.sh`: shortcuts for the scripts with the same names in `scripts/`.
 - `scripts/`: build scripts.
 - `.github/workflows/`: automatic builds and releases.
 - `templates/`: starting point for a new plugin.

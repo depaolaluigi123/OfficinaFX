@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Like build_and_install.sh, but builds, tests and installs only the LV2 plugins (same options; see --help).
+exec bash "$(dirname "${BASH_SOURCE[0]}")/build_and_install.sh" "$@" --format lv2

@@ -3,6 +3,7 @@
 # folder inside the VST3 folder of the current user, and the LV2 plugins directly in the LV2 folder
 # of the current user, where the DAWs look for them. Linux: the first
 # variant that this system supports (standard, then old_distros, then manylinux2014).
+# build_and_install_vst3.sh and build_and_install_lv2.sh do the same for one format only (--format).
 set -euo pipefail
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPTS_DIR/common.sh"
@@ -16,6 +17,7 @@ case "${1:-}" in
     echo "  Windows  %LOCALAPPDATA%\\Programs\\Common\\VST3\\OfficinaFX (VST3) and %APPDATA%\\LV2 (LV2)"
     echo "  macOS    ~/Library/Audio/Plug-Ins/VST3/OfficinaFX (VST3) and ~/Library/Audio/Plug-Ins/LV2 (LV2)"
     echo "Plugins with the same name are replaced. If a test fails, nothing is installed."
+    echo "Only one format: build_and_install_vst3.sh or build_and_install_lv2.sh (or --format vst3|lv2)."
     echo
     ofx_options_help
     exit 0 ;;
