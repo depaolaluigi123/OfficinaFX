@@ -9,3 +9,5 @@ private-infos/
 /tools/
 build-*/
 test-results/
+/Releases/
+
