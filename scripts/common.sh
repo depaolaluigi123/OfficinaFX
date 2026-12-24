@@ -9,7 +9,7 @@ INSTALL=0
 CLEAN=0
 JOBS=""
 ONLY=""
-TEST_KINDS=both     # unit | vst3 | both
+TEST_KINDS=all      # unit | vst3 | lv2 | all
 NO_EDITOR=0
 OFX_MODE=${OFX_MODE:-build}   # test.sh sets "test": the build-only options are then rejected
 
@@ -22,9 +22,10 @@ ofx_options_help() {
 Options:
   --only "A;B"    test only these plugins (folder names in plugins/, whole names)
   --unit          run only the unit tests
-  --vst3          run only the VST3 checks (default: both kinds)
+  --vst3          run only the VST3 checks
+  --lv2           run only the LV2 checks (default: every kind)
   --debug         use the Debug build instead of Release
-  --no-editor     the VST3 checks do not open the plugin editor
+  --no-editor     the VST3 and LV2 checks do not open the plugin editor
   --jobs N        number of tests run in parallel (default: all cores, at most 8)
   -h, --help      show this help
 HELP
@@ -36,9 +37,10 @@ Options:
   --no-tests      do not build or run the tests
   --build-only    build the plugins and the tests but do not run them (see scripts/test.sh)
   --unit          run only the unit tests
-  --vst3          run only the VST3 checks (default: both kinds)
-  --no-editor     the VST3 checks do not open the plugin editor
-  --install       also copy the plugins to "OfficinaFX" in your VST3 folder
+  --vst3          run only the VST3 checks
+  --lv2           run only the LV2 checks (default: every kind)
+  --no-editor     the VST3 and LV2 checks do not open the plugin editor
+  --install       also copy the plugins to "OfficinaFX" in your VST3 folder and to your LV2 folder
   --clean         delete this system's build folder first
   --jobs N        number of parallel compile jobs (default: all cores)
   -h, --help      show this help
@@ -56,6 +58,7 @@ ofx_parse_options() {
       --debug)      CONFIG=Debug ;;
       --unit)       TEST_KINDS=unit ;;
       --vst3)       TEST_KINDS=vst3 ;;
+      --lv2)        TEST_KINDS=lv2 ;;
       --no-editor)  NO_EDITOR=1 ;;
       --no-tests)   ofx_build_only_option "$1"; RUN_TESTS=0 ;;
       --build-only) ofx_build_only_option "$1"; BUILD_ONLY=1 ;;
@@ -118,13 +121,13 @@ ofx_run_tests() {
     done
     IFS="$old_ifs"
     [ -n "$names" ] || ofx_die "--only: no plugin name given"
-    # Whole names only: <Name>_<sample rate> or <Name>_vst3 ("EQ" must not select "EQ_Pro").
-    args+=(-R "^($names)_([0-9]+|vst3)\$")
+    # Whole names only: <Name>_<sample rate>, <Name>_vst3 or <Name>_lv2 ("EQ" must not select "EQ_Pro").
+    args+=(-R "^($names)_([0-9]+|vst3|lv2)\$")
   fi
-  case "$TEST_KINDS" in unit) args+=(-L unit) ;; vst3) args+=(-L vst3) ;; esac
+  case "$TEST_KINDS" in unit) args+=(-L unit) ;; vst3) args+=(-L vst3) ;; lv2) args+=(-L lv2) ;; esac
   # The tests measure audio, not speed, but a few use background threads: do not use every core.
   args+=(-j "$(( JOBS > 8 ? 8 : JOBS ))")
-  [ "$NO_EDITOR" -eq 0 ] || export OFX_VST3_NO_EDITOR=1
+  [ "$NO_EDITOR" -eq 0 ] || export OFX_CHECK_NO_EDITOR=1
 
   ofx_info "Running the tests (${TEST_KINDS}${ONLY:+, only: $ONLY}) in $build_dir"
   start=$(date +%s)
@@ -201,12 +204,23 @@ ofx_version() {
   echo "${version:-unknown}"
 }
 
+# ofx_lv2_dir: the LV2 folder of the current user on this system.
+ofx_lv2_dir() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) echo "$(cygpath -u "${APPDATA:?}")/LV2" ;;
+    Darwin)               echo "$HOME/Library/Audio/Plug-Ins/LV2" ;;
+    *)                    echo "$HOME/.lv2" ;;
+  esac
+}
+
 # ofx_install <folder with the .vst3 bundles> <VST3 folder>
-# Installs in the "OfficinaFX" folder inside the VST3 folder (the same folder the release archives
-# contain). Copies of the same plugins left directly in the VST3 folder by an older installation are
-# removed: the DAW would show those plugins twice.
+# Installs the VST3 plugins in the "OfficinaFX" folder inside the VST3 folder (the same folder the
+# release archives contain). Copies of the same plugins left directly in the VST3 folder by an older
+# installation are removed: the DAW would show those plugins twice.
+# The LV2 bundles, in the sibling folder OfficinaFX-LV2, go directly into the user's LV2 folder
+# (ofx_lv2_dir): LV2 hosts do not look into subfolders. Bundles with the same name are replaced.
 ofx_install() {
-  local bundle name vst3_dir="${2:?}"
+  local bundle name vst3_dir="${2:?}" lv2_src lv2_dir
   local dest="$vst3_dir/OfficinaFX"
   mkdir -p "$dest"
   for bundle in "$1"/*.vst3; do
@@ -216,7 +230,19 @@ ofx_install() {
     rm -rf "$vst3_dir/$name"
   done
   if [ -f "$1/VERSION" ]; then cp "$1/VERSION" "$dest/"; fi
-  ofx_info "Installed in $dest"
+  ofx_info "Installed the VST3 plugins in $dest"
+
+  lv2_src="$(dirname "$1")/OfficinaFX-LV2"
+  [ -d "$lv2_src" ] || return 0
+  lv2_dir="$(ofx_lv2_dir)"
+  mkdir -p "$lv2_dir"
+  for bundle in "$lv2_src"/*.lv2; do
+    [ -d "$bundle" ] || continue
+    name="$(basename "$bundle")"
+    rm -rf "$lv2_dir/$name"
+    cp -R "$bundle" "$lv2_dir/"
+  done
+  ofx_info "Installed the LV2 plugins in $lv2_dir"
 }
 
 # ofx_check_glibc <folder> <maximum version>: fails if a plugin needs a newer glibc.
@@ -245,35 +271,59 @@ ofx_require_7z() {
   ofx_find_7z || ofx_die "7-Zip was not found. Install it (Windows: https://www.7-zip.org; macOS: brew install sevenzip; Debian/Ubuntu: sudo apt install p7zip-full)"
 }
 
-# ofx_archive <parent folder> <folder name> <archive without extension>
-# Writes a .7z file with Ultra compression. Sets ARCHIVE.
+# ofx_archive <parent folder> <archive without extension> <folder name>...
+# Writes a .7z file with Ultra compression, holding the named folders of the parent folder. Sets ARCHIVE.
 ofx_archive() {
-  local target
+  local target parent="$1"
   ofx_require_7z
-  ARCHIVE="$3.7z"
+  ARCHIVE="$2.7z"
+  shift 2
   target="$ARCHIVE"
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) target="$(cygpath -w "$ARCHIVE")" ;; esac
   rm -f "$ARCHIVE"   # 7-Zip would add the files to an existing archive
-  (cd "$1" && "$SEVENZIP" a -t7z -mx=9 -bd "$target" "$2" >/dev/null)
+  (cd "$parent" && "$SEVENZIP" a -t7z -mx=9 -bd "$target" "$@" >/dev/null)
+}
+
+# ofx_collect <build folder> <format folder: VST3|LV2> <extension> <destination>
+# Copies the finished bundles of one format into the destination. Sets COLLECTED to their number.
+ofx_collect() {
+  local build_dir="$1" bundle folder
+  COLLECTED=0
+  mkdir -p "$4"
+  while IFS= read -r bundle; do
+    # A build folder can also hold plugins left out by --only: take only the requested ones.
+    if [ -n "$ONLY" ]; then
+      folder="${bundle#"$build_dir"/plugins/}"
+      folder="${folder%%/*}"
+      case ";$ONLY;" in *";$folder;"*) ;; *) continue ;; esac
+    fi
+    cp -R "$bundle" "$4/"
+    COLLECTED=$((COLLECTED + 1))
+  done < <(find "$build_dir/plugins" -type d -path "*_artefacts/$CONFIG/$2/*" -name "*.$3" -prune)
 }
 
 # ofx_apply_icons <package folder> <system name>
 # Puts the OfficinaFX icon (resources/icon, see scripts/make_icons.sh) in the package folder and in
-# every .vst3 bundle, the way each system looks for it. Best effort: the icons are cosmetic.
+# every .vst3 bundle, the way each system looks for it; on Linux and Windows also in the LV2 folder
+# (OfficinaFX-LV2, next to the package folder) and its bundles. Best effort: the icons are cosmetic.
 ofx_apply_icons() {
   local package="$1" kind="${2%%-*}" icons="$ROOT_DIR/resources/icon" folder bundle plist
+  local lv2
+  lv2="$(dirname "$1")/OfficinaFX-LV2"
   [ -d "$icons" ] || { ofx_info "Warning: $icons not found, no icons"; return 0; }
   case "$kind" in
     linux)
-      for folder in "$package" "$package"/*.vst3; do
+      for folder in "$package" "$package"/*.vst3 "$lv2" "$lv2"/*.lv2; do
+        [ -d "$folder" ] || continue
         cp "$icons/officinafx.png" "$folder/.officinafx.png"
         printf '[Desktop Entry]\nIcon=./.officinafx.png\n' > "$folder/.directory"
       done ;;
     windows)
       # Windows shows desktop.ini icons only for folders with the read-only attribute (see README.txt).
-      for folder in "$package" "$package"/*.vst3; do
+      for folder in "$package" "$package"/*.vst3 "$lv2" "$lv2"/*.lv2; do
+        [ -d "$folder" ] || continue
         local ico=PlugIn.ico
-        [ "$folder" != "$package" ] || ico=officinafx.ico
+        if [ "$folder" = "$package" ] || [ "$folder" = "$lv2" ]; then ico=officinafx.ico; fi
         cp "$icons/officinafx.ico" "$folder/$ico"
         printf '[.ShellClassInfo]\r\nIconResource=%s,0\r\n' "$ico" > "$folder/desktop.ini"
       done ;;
@@ -301,13 +351,17 @@ plistlib.dump(d,open(p,"wb"))' "$plist"
 }
 
 # ofx_build <build folder> <dist name> <install folder> <archive name> [extra cmake configure arguments...]
-# The unpacked plugins stay in <build folder>/package/OfficinaFX; dist/<dist name> gets only the archive.
+# The unpacked plugins stay in <build folder>/package: OfficinaFX (the VST3 plugins) and OfficinaFX-LV2
+# (the LV2 plugins), each with the documents. dist/<dist name> gets only one archive per format:
+# <archive name>-VST3.7z with the OfficinaFX folder and <archive name>-LV2.7z with OfficinaFX-LV2
+# (a Debug build adds -debug at the end: <archive name>-VST3-debug.7z).
 ofx_build() {
-  local build_dir="$1" system="$2" install_dir="$3" archive_name="$4" tests=ON bundle count=0
-  local dist_dir="$ROOT_DIR/dist/$2" package="$1/package/OfficinaFX"
+  local build_dir="$1" system="$2" install_dir="$3" archive_name="$4" tests=ON count lv2_count folder
+  local dist_dir="$ROOT_DIR/dist/$2" package="$1/package/OfficinaFX" lv2_package="$1/package/OfficinaFX-LV2"
+  local debug="" archives=""
   shift 4
   [ "$RUN_TESTS" -eq 1 ] || tests=OFF
-  [ "$CONFIG" = Release ] || archive_name="$archive_name-debug"
+  [ "$CONFIG" = Release ] || debug="-debug"
   if [ "$CLEAN" -eq 1 ] && [ -d "$build_dir" ]; then
     ofx_info "Deleting $build_dir"
     rm -rf "$build_dir"
@@ -325,30 +379,30 @@ ofx_build() {
   fi
 
   ofx_info "Collecting the plugins"
-  rm -rf "$package"
-  mkdir -p "$package"
-  while IFS= read -r bundle; do
-    # A build folder can also hold plugins left out by --only: take only the requested ones.
-    if [ -n "$ONLY" ]; then
-      local folder="${bundle#"$build_dir"/plugins/}"
-      folder="${folder%%/*}"
-      case ";$ONLY;" in *";$folder;"*) ;; *) continue ;; esac
-    fi
-    cp -R "$bundle" "$package/"
-    count=$((count + 1))
-  done < <(find "$build_dir/plugins" -type d -path "*_artefacts/$CONFIG/VST3/*" -name "*.vst3" -prune)
+  rm -rf "$package" "$lv2_package"
+  ofx_collect "$build_dir" VST3 vst3 "$package"
+  count=$COLLECTED
+  ofx_collect "$build_dir" LV2 lv2 "$lv2_package"
+  lv2_count=$COLLECTED
   [ "$count" -gt 0 ] || ofx_die "no plugin was produced"
-  [ -z "${OFX_MAX_GLIBC:-}" ] || ofx_check_glibc "$package" "$OFX_MAX_GLIBC"
-  cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$package/"
-  cp "$ROOT_DIR/LICENSE" "$package/LICENSE.txt"
-  cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$package/"
-  ofx_version > "$package/VERSION"
+  [ "$lv2_count" -eq "$count" ] || ofx_die "$count VST3 plugins but $lv2_count LV2 plugins were produced"
+  [ -z "${OFX_MAX_GLIBC:-}" ] || ofx_check_glibc "$(dirname "$package")" "$OFX_MAX_GLIBC"
+  # Every archive is complete on its own: the README, the license, the notices and the version.
+  for folder in "$package" "$lv2_package"; do
+    cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$folder/"
+    cp "$ROOT_DIR/LICENSE" "$folder/LICENSE.txt"
+    cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$folder/"
+    ofx_version > "$folder/VERSION"
+  done
   ofx_apply_icons "$package" "$system"
 
-  ofx_info "Compressing $count plugins"
+  ofx_info "Compressing $count plugins (one archive for VST3, one for LV2)"
   rm -rf "$dist_dir"
   mkdir -p "$dist_dir"
-  ofx_archive "$(dirname "$package")" "$(basename "$package")" "$dist_dir/$archive_name"
-  ofx_info "Done: $count plugins in ${ARCHIVE#"$ROOT_DIR"/}"
+  ofx_archive "$(dirname "$package")" "$dist_dir/$archive_name-VST3$debug" "$(basename "$package")"
+  archives="${ARCHIVE#"$ROOT_DIR"/}"
+  ofx_archive "$(dirname "$lv2_package")" "$dist_dir/$archive_name-LV2$debug" "$(basename "$lv2_package")"
+  archives="$archives and ${ARCHIVE#"$ROOT_DIR"/}"
+  ofx_info "Done: $count plugins in $archives"
   [ "$INSTALL" -eq 0 ] || ofx_install "$package" "$install_dir"
 }

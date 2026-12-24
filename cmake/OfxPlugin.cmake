@@ -12,9 +12,13 @@
 #
 # Creates, for a plugin that lives in plugins/<Name>:
 #   <Name>_core   static library with the plugin code (processor, engine, editor...)
-#   <Name>        the JUCE plugin target (VST3), built from the entry point + <Name>_core
+#   <Name>        the JUCE plugin targets (<Name>_VST3, <Name>_LV2), built from the entry point + <Name>_core
 #   <Name>_tests  test executable (only if tests exist and OFX_BUILD_TESTS is ON), registered in
 #                 CTest as <Name>_<rate> for every rate in TEST_RATES.
+#   <Name>_vst3, <Name>_lv2  CTest checks of the finished VST3 and LV2 bundles (scripts/plugin_check).
+#
+# The LV2 URI is urn:officinafx:<name in lower case>. Hosts store it in their sessions: like the
+# PLUGIN_CODE, it must never change once a plugin is published.
 #
 # Nothing outside the plugin folder needs to change when a plugin is added.
 function(ofx_add_plugin)
@@ -98,7 +102,8 @@ function(ofx_add_plugin)
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD ${_copy}
-    VST3_CATEGORIES ${OFXP_VST3_CATEGORIES})
+    VST3_CATEGORIES ${OFXP_VST3_CATEGORIES}
+    LV2URI "urn:officinafx:${_name_lower}")
 
   target_sources(${OFXP_NAME} PRIVATE "${_entry_abs}")
 
@@ -117,13 +122,24 @@ function(ofx_add_plugin)
     PUBLIC
       ofx_juce)
 
+  # LV2 bundle: "Officina X.lv2/Officina X.so", without the "lib" prefix of shared modules on Unix
+  # (the manifest that JUCE writes names the file as it is).
+  if(TARGET ${OFXP_NAME}_LV2)
+    set_target_properties(${OFXP_NAME}_LV2 PROPERTIES PREFIX "")
+  endif()
+
   # Linux: link the C++ runtime into the plugin, so that it does not depend on the libstdc++ of the
-  # user's distribution, and export only the VST3 entry points.
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET ${OFXP_NAME}_VST3)
-    set(_map "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/vst3-linux.map")
-    target_link_options(${OFXP_NAME}_VST3 PRIVATE
-      -static-libstdc++ -static-libgcc "LINKER:--version-script=${_map}")
-    set_property(TARGET ${OFXP_NAME}_VST3 APPEND PROPERTY LINK_DEPENDS "${_map}")
+  # user's distribution, and export only the entry points of its format.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(_format IN ITEMS VST3 LV2)
+      if(TARGET ${OFXP_NAME}_${_format})
+        string(TOLOWER "${_format}" _format_lower)
+        set(_map "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_format_lower}-linux.map")
+        target_link_options(${OFXP_NAME}_${_format} PRIVATE
+          -static-libstdc++ -static-libgcc "LINKER:--version-script=${_map}")
+        set_property(TARGET ${OFXP_NAME}_${_format} APPEND PROPERTY LINK_DEPENDS "${_map}")
+      endif()
+    endforeach()
   endif()
 
   # 32-bit Linux: JUCE names the bundle folder "i386-linux" (the VST3 specification), but the VST3 SDK
@@ -147,12 +163,19 @@ function(ofx_add_plugin)
       set_target_properties(${OFXP_NAME}_tests PROPERTIES FOLDER "OfficinaFX/${OFXP_NAME}")
       target_include_directories(${OFXP_NAME}_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
     endif()
-    # VST3 check: loads the finished bundle as a host (scripts/vst3_check). One process per plugin,
-    # so that a crash fails only this test.
-    if(TARGET vst3_check)
-      add_test(NAME ${OFXP_NAME}_vst3
-               COMMAND vst3_check "$<GENEX_EVAL:$<TARGET_PROPERTY:${OFXP_NAME}_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
-      set_tests_properties(${OFXP_NAME}_vst3 PROPERTIES TIMEOUT 120 LABELS vst3)
+    # VST3 and LV2 checks: load the finished bundle as a host (scripts/plugin_check). One process per
+    # plugin and format, so that a crash fails only that test.
+    if(TARGET plugin_check)
+      if(TARGET ${OFXP_NAME}_VST3)
+        add_test(NAME ${OFXP_NAME}_vst3
+                 COMMAND plugin_check "$<GENEX_EVAL:$<TARGET_PROPERTY:${OFXP_NAME}_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
+        set_tests_properties(${OFXP_NAME}_vst3 PROPERTIES TIMEOUT 120 LABELS vst3)
+      endif()
+      if(TARGET ${OFXP_NAME}_LV2)
+        add_test(NAME ${OFXP_NAME}_lv2
+                 COMMAND plugin_check "$<GENEX_EVAL:$<TARGET_PROPERTY:${OFXP_NAME}_LV2,JUCE_PLUGIN_ARTEFACT_FILE>>")
+        set_tests_properties(${OFXP_NAME}_lv2 PROPERTIES TIMEOUT 120 LABELS lv2)
+      endif()
     endif()
   endif()
 endfunction()

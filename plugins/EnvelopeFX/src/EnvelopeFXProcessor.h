@@ -14,7 +14,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Envelope state for the editor and the tests. */
     float getEnvValue() const noexcept { return engine.envValue.load (std::memory_order_relaxed); }

@@ -14,14 +14,14 @@ Framework: JUCE **7.0.12** (ultima versione GPLv3), scaricato da CMake con Fetch
 3. Ogni plugin è **stereo 2-in/2-out** (più un bus sidechain stereo opzionale dove serve) con un parametro
    `mono` (casella "Mono"): quando attivo, l'ingresso viene sommato `(L+R)/2`, elaborato una sola volta e
    copiato su entrambe le uscite.
-4. Formato: **solo VST3** (nessun VST2, AU, LV2, CLAP o Standalone).
+4. Formati: **VST3 e LV2** (nessun VST2, AU, CLAP o Standalone), entrambi compilati dallo stesso codice su ogni piattaforma.
 5. Thread audio: niente allocazioni, lock, I/O o log in `processBlock`. Tutto pre-allocato in `prepareToPlay`.
 6. Robustezza: flush dei denormali (`juce::ScopedNoDenormals`), stato dei filtri in `double`,
    protezione da NaN/Inf (se un'uscita non è finita, reset dello stato DSP e silenzio per quel blocco).
 
 ## Lingue (inglese predefinito, italiano)
 - **Plugin:** un solo binario con selettore lingua nel menu dell'header (English / Italiano).
-  Predefinito: inglese. La suite è composta da N plugin indipendenti (un VST3 per effetto) e la lingua
+  Predefinito: inglese. La suite è composta da N plugin indipendenti (un VST3 e un LV2 per effetto) e la lingua
   è **del singolo plugin**: cambiarla nel Compressor Gate non cambia gli altri plugin della suite.
   Salvata nel file impostazioni di quel plugin (`juce::PropertiesFile`,
   cartella dati utente `OfficinaFX/<NomePlugin>/settings.xml`), quindi ricordata alla prossima apertura
@@ -77,7 +77,10 @@ un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
 ## ofx_core
 - `OfxProcessor` (deriva da `juce::AudioProcessor`): gestisce bus (main stereo, sidechain opzionale),
   `AudioProcessorValueTreeState`, parametro `mono`, parametro `bypass` interno, salvataggio stato
-  (XML con attributo `ofxVersion`), latenza.
+  (XML con attributo `ofxVersion`), latenza. Solo in LV2 i preset di fabbrica sono anche i programmi del plugin
+  (JUCE li elenca come preset LV2) e `isSidechainConnected()` considera collegato il sidechain solo dopo che ha
+  portato un segnale (LV2 non distingue una porta non collegata dal silenzio); in VST3 c'è un solo programma senza
+  nome, come prima.
 - `PresetManager`: preset di fabbrica definiti nel codice (valori scelti da noi) + preset utente in
   `<Documenti utente>/OfficinaFX/<Plugin>/*.ofxpreset` (XML).
 - `MeterSource`: valori atomici (peak in/out, riduzione di guadagno) scritti dall'audio thread e letti dalla GUI a 30 Hz.
@@ -98,6 +101,9 @@ un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
 - Ogni plugin tiene i suoi test in `plugins/<Nome>/tests/*.cpp` (ogni file entra nell'unico eseguibile
   `<Nome>_tests`; CTest lo esegue a 44,1 kHz e 96 kHz come `<Nome>_44100` e `<Nome>_96000`). Le librerie condivise
   hanno i propri: `libs/ofx_dsp/tests`, `libs/ofx_gui/tests` (`ofx_dsp_tests`, `ofx_gui_tests`).
+- Ogni plugin ha anche due controlli da host sui bundle finiti, `<Nome>_vst3` e `<Nome>_lv2` (etichette `vst3`
+  e `lv2`): `scripts/plugin_check` carica il `.vst3` o il `.lv2` con il codice di hosting di JUCE e controlla dati di
+  scansione, stereo, parametri, audio, stato, ciclo di vita ed editor. Non serve scrivere nulla per averli.
 - L'harness è `libs/ofx_test` (`#include <ofx/test/OfxTest.h>` e `<ofx/test/ProcessorTests.h>`): `OFX_TEST`,
   `OFX_CHECK`, `OFX_CHECK_NEAR`, generatori di segnali (`sine`, `noise`, `impulse`, `silence`, `constant`, `denormal`),
   misure (`peakDb`, `rmsDb`, `peakDbTail`, ...), `ofxtest::Rig<Processor>` (processor preparato, `set(id, valore)`,
@@ -118,9 +124,16 @@ ctest --test-dir build -C Release
 - Opzioni di cache: `OFX_ONLY` (elenco di nomi di cartelle plugin, build parziale), `OFX_EXTRA_PLUGINS` (cartelle
   di plugin fuori da `plugins/`, es. `templates/PluginTemplate`), `OFX_BUILD_TESTS` (default ON),
   `OFX_BUILD_LIB_TESTS` (compila anche `libs/*/tests` quando `OFX_ONLY` è impostato; altrimenti in quel caso
-  vengono saltati), `OFX_COPY_AFTER_BUILD` (default OFF, copia i VST3 nella cartella di sistema), `OFX_JUCE_DIR`
-  (cartella sorgente JUCE esistente; viene trovata da sola in `build/_deps/juce-src` se esiste, così le altre
-  cartelle di build non riscaricano JUCE).
+  vengono saltati), `OFX_COPY_AFTER_BUILD` (default OFF, copia i plugin VST3 e LV2 nelle cartelle dei plugin
+  dell'utente), `OFX_JUCE_DIR` (cartella sorgente JUCE esistente; viene trovata da sola in `build/_deps/juce-src` se
+  esiste, così le altre cartelle di build non riscaricano JUCE).
+- LV2: JUCE scrive i file `.ttl` di ogni bundle dopo il link, caricando il plugin con il suo `juce_lv2_helper`
+  (quindi LV2 si compila sul sistema a cui è destinato, come tutto il resto). `cmake/OfxJuce.cmake` compila i plugin
+  con una copia del wrapper LV2 di JUCE con tre correzioni per la 7.0.12: un ingresso opzionale non collegato, come il
+  sidechain, è silenzio invece di un crash; un valore dell'host che il plugin arrotonda al suo passo viene rimandato
+  all'host; i parametri continui con un passo lineare dichiarano `pprop:rangeSteps`. La cartella di JUCE non viene
+  modificata. Su Linux ogni
+  formato esporta solo i propri punti di ingresso (`cmake/vst3-linux.map`, `cmake/lv2-linux.map`).
 
 ## Come aggiungere un plugin
 Aggiungere un plugin non richiede mai di modificare un file condiviso (CMake radice, liste di test, tabella
@@ -150,12 +163,14 @@ Non serve modificare nient'altro: il `CMakeLists.txt` radice trova da solo `plug
 **2. CMakeLists.txt** (è tutto qui):
 ```cmake
 ofx_add_plugin(
-  NAME MyFx                       # = nome cartella; target: MyFx (VST3), MyFx_core, MyFx_tests
+  NAME MyFx                       # = nome cartella; target: MyFx_VST3, MyFx_LV2, MyFx_core, MyFx_tests
   PRODUCT_NAME "Officina MyFx"
   PLUGIN_CODE Omfx                # univoco, 4 caratteri
   DESCRIPTION "Cosa fa"
   VST3_CATEGORIES Fx)             # es. Fx Dynamics / Fx EQ / Fx Reverb
 ```
+L'URI LV2 è `urn:officinafx:<nome in minuscolo>` (qui `urn:officinafx:myfx`): gli host lo salvano nelle sessioni,
+quindi, come `PLUGIN_CODE`, non deve mai cambiare dopo che il plugin è stato pubblicato.
 `src/*.cpp` (tranne `PluginEntry.cpp`) finisce nella libreria statica `MyFx_core` (collegata a `ofx_gui`, `ofx_core`,
 `ofx_dsp`; la sua `src/` è una cartella include pubblica, quindi i test possono fare `#include <MyFxProcessor.h>`).
 Argomenti opzionali: `SOURCES` (file extra), `LINK` (librerie extra), `TEST_RATES` (default `44100 96000`) e il flag `MIDI_INPUT`
@@ -182,7 +197,8 @@ Pubblica i valori dei meter con `meters.holdMax (slot, dB)` (audio thread) e leg
 
 **4. Preset.** `std::vector<core::FactoryPreset>` con `{ "Nome", { { id, valoreReale }, ... } }` (prima voce `"Default"`,
 `{}`); i parametri non elencati restano al default; le scelte usano l'indice della voce. Crea
-`core::PresetManager presets (apvts, "MyFx", makeFactoryPresets())` come membro del processor ed esponi `getPresets()`.
+`core::PresetManager presets (apvts, "MyFx", makeFactoryPresets())` come membro del processor e ridefinisci `getPresets()`
+(dichiarato da `OfxProcessor`; in LV2 i preset di fabbrica diventano i preset LV2 del plugin).
 
 **5. Stringhe (inglese + italiano), registrate dal plugin stesso.** In `src/MyFxStrings.cpp`:
 ```cpp
@@ -221,6 +237,6 @@ cmake -S . -B build-myfx -G "Visual Studio 17 2022" -A x64 -DOFX_ONLY=MyFx
 cmake --build build-myfx --config Release --parallel
 ctest --test-dir build-myfx -C Release --output-on-failure
 ```
-Il VST3 si trova in `build-myfx/plugins/MyFx/MyFx_artefacts/Release/VST3/`. Per eseguire anche i test delle librerie
+Il VST3 si trova in `build-myfx/plugins/MyFx/MyFx_artefacts/Release/VST3/`, l'LV2 in `.../Release/LV2/`. Per eseguire anche i test delle librerie
 condivise aggiungi `-DOFX_BUILD_LIB_TESTS=ON`. Per provare il template stesso:
-`-DOFX_ONLY=CompressorGate -DOFX_EXTRA_PLUGINS=templates/PluginTemplate` e compila i target `PluginTemplate_tests` / `PluginTemplate_VST3`.
+`-DOFX_ONLY=CompressorGate -DOFX_EXTRA_PLUGINS=templates/PluginTemplate` e compila i target `PluginTemplate_tests` / `PluginTemplate_VST3` / `PluginTemplate_LV2`.

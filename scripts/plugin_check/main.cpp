@@ -1,12 +1,13 @@
-// vst3_check: loads ONE finished .vst3 bundle as a host and checks it.
+// plugin_check: loads ONE finished .vst3 or .lv2 bundle as a host and checks it. The format comes
+// from the extension of the bundle.
 //
-//   vst3_check [--no-editor] [--seed N] <path to the .vst3>
+//   plugin_check [--no-editor] [--seed N] <path to the .vst3 or .lv2>
 //
 // Prints one line per check ("PASS name: detail" / "FAIL name: reason") and exits 0 when every
-// check passed, 1 otherwise (2 for a usage error). Setting OFX_VST3_NO_EDITOR=1 is the same as
-// --no-editor. On GitHub Actions (GITHUB_ACTIONS=true) the editor check is skipped too: its
-// machines may not be able to open windows (the macOS runner aborts there). The processing time is
-// printed for information only and never fails.
+// check passed, 1 otherwise (2 for a usage error). Setting OFX_CHECK_NO_EDITOR=1 (or the older
+// OFX_VST3_NO_EDITOR=1) is the same as --no-editor. On GitHub Actions (GITHUB_ACTIONS=true) the
+// editor check is skipped too: its machines may not be able to open windows (the macOS runner aborts
+// there). The processing time is printed for information only and never fails.
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <chrono>
@@ -19,6 +20,9 @@
 
 #if defined(__linux__)
  #include <dlfcn.h>
+#endif
+#if ! defined(_WIN32)
+ #include <stdlib.h> // setenv, unsetenv
 #endif
 
 namespace
@@ -159,9 +163,67 @@ std::vector<float> readParameters(Instance& inst)
     return v;
 }
 
-Instance create(juce::VST3PluginFormat& fmt, const juce::PluginDescription& d, double sr, int bs, juce::String& err)
+Instance create(juce::AudioPluginFormat& fmt, const juce::PluginDescription& d, double sr, int bs, juce::String& err)
 {
     return fmt.createInstanceFromDescription(d, sr, bs, err);
+}
+
+// Sets an environment variable of this process and puts the old value back when it goes away.
+struct ScopedEnvironmentVariable
+{
+    juce::String name, oldValue;
+    bool existed = false;
+
+    ScopedEnvironmentVariable(const juce::String& n, const juce::String& value) : name(n)
+    {
+        const juce::String missing("\x01missing");
+        oldValue = juce::SystemStats::getEnvironmentVariable(name, missing);
+        existed = oldValue != missing;
+        set(value);
+    }
+    ~ScopedEnvironmentVariable() { existed ? set(oldValue) : unset(); }
+
+    void set(const juce::String& value)
+    {
+       #if defined(_WIN32)
+        _wputenv_s(name.toWideCharPointer(), value.toWideCharPointer()); // also changes the Win32 environment
+       #else
+        setenv(name.toRawUTF8(), value.toRawUTF8(), 1);
+       #endif
+    }
+    void unset()
+    {
+       #if defined(_WIN32)
+        _wputenv_s(name.toWideCharPointer(), L"");
+       #else
+        unsetenv(name.toRawUTF8());
+       #endif
+    }
+};
+
+// The LV2 host loads, as soon as it is created, every bundle in the standard LV2 folders, and when two
+// bundles have the same plugin URI the first one wins: an installed copy of the plugin under test
+// would hide the bundle given on the command line. While the host is created, the variables that
+// name the user's LV2 folders (~/.lv2, ~/Library/Audio/Plug-Ins/LV2, %APPDATA%\LV2,
+// %COMMONPROGRAMFILES%\LV2) point at an empty folder. The folders of the system (/usr/lib/lv2,
+// /Library/Audio/Plug-Ins/LV2...) cannot be redirected: the scan check explains it when that happens.
+std::unique_ptr<juce::AudioPluginFormat> makeLv2Format()
+{
+    const juce::File empty = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                 .getNonexistentChildFile("plugin_check_lv2_", "", false);
+    empty.createDirectory();
+    std::unique_ptr<juce::AudioPluginFormat> fmt;
+    {
+       #if defined(_WIN32)
+        ScopedEnvironmentVariable appData("APPDATA", empty.getFullPathName());
+        ScopedEnvironmentVariable common("COMMONPROGRAMFILES", empty.getFullPathName());
+       #else
+        ScopedEnvironmentVariable home("HOME", empty.getFullPathName());
+       #endif
+        fmt = std::make_unique<juce::LV2PluginFormat>();
+    }
+    empty.deleteRecursively();
+    return fmt;
 }
 
 bool setStereo(Instance& inst)
@@ -208,17 +270,24 @@ void checkEditor(Instance& inst)
 
 void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
 {
-    std::printf("vst3_check: %s (seed %u)\n", bundle.getFullPathName().toRawUTF8(), seed);
+    std::printf("plugin_check: %s (seed %u)\n", bundle.getFullPathName().toRawUTF8(), seed);
     std::mt19937 rng(seed);
 
-    juce::VST3PluginFormat fmt;
+    const bool lv2 = bundle.hasFileExtension(".lv2");
+    std::unique_ptr<juce::AudioPluginFormat> format;
+    if (lv2)
+        format = makeLv2Format();
+    else
+        format = std::make_unique<juce::VST3PluginFormat>();
+    auto& fmt = *format;
     juce::OwnedArray<juce::PluginDescription> found;
     fmt.findAllTypesForFile(found, bundle.getFullPathName());
 
     // ---- scan
     if (found.size() != 1)
     {
-        report(false, "scan", "found " + juce::String(found.size()) + " plugins, expected exactly 1");
+        report(false, "scan", "found " + juce::String(found.size()) + " plugins, expected exactly 1"
+                                  + (lv2 && found.isEmpty() ? juce::String(" (is a plugin with the same URI installed in a system LV2 folder?)") : juce::String()));
         return;
     }
     const auto& d = *found[0];
@@ -342,17 +411,71 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
                 why = "parameter count differs";
             else
             {
-                int bad = 0;
-                for (size_t i = 0; i < before.size() && bad < 3; ++i)
+                std::vector<size_t> differ;
+                for (size_t i = 0; i < before.size(); ++i)
                     // A stepped value that the plugin rounds to its own step (the host cannot know the step)
                     // shows up as the same value text on both sides.
                     if (std::abs(before[i] - after[i]) > 0.002f
                         && inst->getParameters()[(int) i]->getText(before[i], 128)
                                != second->getParameters()[(int) i]->getText(after[i], 128))
+                        differ.push_back(i);
+
+                // LV2: the host formats the values itself (the plugin's step and text are unknown to it), and
+                // a value that the plugin changes by itself (rounded to its step, Flatten in the Graphic EQ,
+                // the fader of the Auto Level) reaches the host only with the next processed block. Such a
+                // difference is the plugin's own value, not a lost one, if the first instance shows the same
+                // value after loading its own state. A plugin that ignores its state still fails: the first
+                // instance keeps the random values while the second one has the defaults.
+                if (lv2 && !differ.empty())
+                {
+                    inst->setStateInformation(state.getData(), (int) state.getSize());
+                    dr.run(4, true);
+                    settle();
+                    const auto reloaded = readParameters(inst);
+                    std::vector<size_t> still;
+                    for (size_t i : differ)
+                        if (std::abs(reloaded[i] - after[i]) > 0.002f
+                            && inst->getParameters()[(int) i]->getText(reloaded[i], 128)
+                                   != second->getParameters()[(int) i]->getText(after[i], 128))
+                            still.push_back(i);
+                    differ = still;
+                }
+
+                // LV2: a value set by the host that the plugin rounds to its own step stays unrounded on the
+                // host side (the plugin does not send it back). Probe it: give the second instance the first
+                // one's values, carry its state into a third instance, and accept the difference if the third
+                // one ends up with the same value as the second: the plugin rounded it, nothing was lost.
+                if (lv2 && !differ.empty())
+                {
+                    for (size_t i : differ)
+                        second->getParameters()[(int) i]->setValue(before[i]);
+                    dr2.run(4, true);
+                    settle();
+                    juce::MemoryBlock probeState;
+                    second->getStateInformation(probeState);
+                    if (Instance third = create(fmt, d, 44100.0, 512, err))
                     {
-                        why << (bad++ ? "; " : "") << second->getParameters()[(int) i]->getName(64)
-                            << " " << juce::String(before[i], 4) << " -> " << juce::String(after[i], 4);
+                        setStereo(third);
+                        Driver dr3(third, rng);
+                        dr3.prepare(44100.0, 512);
+                        third->setStateInformation(probeState.getData(), (int) probeState.getSize());
+                        dr3.run(4, true);
+                        settle();
+                        const auto probed = readParameters(third);
+                        std::vector<size_t> still;
+                        for (size_t i : differ)
+                            if (std::abs(probed[i] - after[i]) > 0.002f)
+                                still.push_back(i);
+                        differ = still;
                     }
+                }
+
+                for (size_t k = 0; k < differ.size() && k < 3; ++k)
+                {
+                    const size_t i = differ[k];
+                    why << (k ? "; " : "") << second->getParameters()[(int) i]->getName(64)
+                        << " " << juce::String(before[i], 4) << " -> " << juce::String(after[i], 4);
+                }
             }
         }
         report(why.isEmpty(), "state", why.isEmpty() ? "saved " + juce::String((int) state.getSize()) + " bytes, parameters restored" : why);
@@ -388,7 +511,7 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
     if (withEditor)
         checkEditor(inst);
     else
-        std::printf("INFO editor: skipped (--no-editor, OFX_VST3_NO_EDITOR or GitHub Actions)\n");
+        std::printf("INFO editor: skipped (--no-editor, OFX_CHECK_NO_EDITOR or GitHub Actions)\n");
 
     inst.reset();
 }
@@ -399,9 +522,10 @@ int main(int argc, char** argv)
     bool withEditor = true;
     unsigned seed = 12345;
     juce::String path;
-    if (const char* env = std::getenv("OFX_VST3_NO_EDITOR"))
-        if (env[0] != '\0' && env[0] != '0')
-            withEditor = false;
+    for (const char* name : { "OFX_CHECK_NO_EDITOR", "OFX_VST3_NO_EDITOR" })
+        if (const char* env = std::getenv(name))
+            if (env[0] != '\0' && env[0] != '0')
+                withEditor = false;
     if (const char* ci = std::getenv("GITHUB_ACTIONS"))
         if (juce::String(ci) == "true")
             withEditor = false;
@@ -415,7 +539,7 @@ int main(int argc, char** argv)
     }
     if (path.isEmpty())
     {
-        std::fprintf(stderr, "usage: vst3_check [--no-editor] [--seed N] <plugin.vst3>\n");
+        std::fprintf(stderr, "usage: plugin_check [--no-editor] [--seed N] <plugin.vst3 | plugin.lv2>\n");
         return 2;
     }
     const juce::File bundle = juce::File::getCurrentWorkingDirectory().getChildFile(path);

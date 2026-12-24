@@ -195,7 +195,7 @@ void PhaseAlignProcessor::processDsp (juce::AudioBuffer<float>& buffer)
     const int n = buffer.getNumSamples();
     if (buffer.getNumChannels() < 2)
         return;
-    const bool sc = isSidechainActive() && buffer.getNumChannels() >= 4;
+    const bool sc = isSidechainConnected() && buffer.getNumChannels() >= 4;
     float* ch0 = buffer.getWritePointer (0);
     float* ch1 = buffer.getWritePointer (1);
     const float* s0 = sc ? buffer.getReadPointer (2) : nullptr;

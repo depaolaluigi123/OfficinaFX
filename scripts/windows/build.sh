@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the VST3 plugins for Windows, 64-bit (x64, default) or, with the first argument "32bit",
+# Builds the VST3 and LV2 plugins for Windows, 64-bit (x64, default) or, with the first argument "32bit",
 # 32-bit (Win32). Run it in Git Bash. Usage: windows/build.sh [32bit] [options]
 # Needs Visual Studio 2022 or its Build Tools ("Desktop development with C++"), CMake, Git and 7-Zip.
 set -euo pipefail
@@ -8,7 +8,7 @@ bits=64bit
 if [ "${1:-}" = 32bit ]; then bits=32bit; shift; fi
 ofx_parse_options "$@"
 if [ "$bits" = 32bit ] && [ "$INSTALL" -eq 1 ]; then
-  ofx_die "--install is not available for 32bit: the plugins would replace the 64-bit ones. Copy them by hand to C:\\Program Files (x86)\\Common Files\\VST3"
+  ofx_die "--install is not available for 32bit: the plugins would replace the 64-bit ones. Copy them by hand to C:\\Program Files (x86)\\Common Files\\VST3 and LV2"
 fi
 
 case "$(uname -s)" in

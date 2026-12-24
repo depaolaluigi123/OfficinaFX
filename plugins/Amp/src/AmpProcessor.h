@@ -32,7 +32,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool acceptsMidi() const override { return true; }
     double getTailLengthSeconds() const override { return 0.3; }
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;

@@ -21,7 +21,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Loads the state with `on` forced to 0. */
     void setStateInformation (const void* data, int sizeInBytes) override;

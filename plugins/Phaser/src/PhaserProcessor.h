@@ -18,7 +18,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return 3.0; }
 
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
 protected:
     void prepareDsp (double sampleRate, int maxBlockSize) override;

@@ -16,7 +16,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
     /** Reverberation time (s) currently used by the estimator (the Auto estimate or the parameter). */
     double getRt60InUse() const noexcept { return rtInUse.load(); }
 

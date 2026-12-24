@@ -15,7 +15,7 @@ public:
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
 
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
     /** Response of the current curve (dB) at a frequency; used by the editor graph. GUI thread only. */
     double getCurveDb (int mode, int curve, double hz) const noexcept { return curveEngine.responseDb (mode, curve, hz); }
     double getSampleRate() const noexcept { return sampleRate; }

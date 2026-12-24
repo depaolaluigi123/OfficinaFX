@@ -23,7 +23,7 @@ public:
     bool hasEditor() const override { return true; }
     bool acceptsMidi() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** Note shown for string k (0-based): the note it is tuned to now (before the detune), and whether it sounds. */
     int getVoiceNote (int k) const noexcept { return shownNote[(size_t) k].load (std::memory_order_relaxed); }

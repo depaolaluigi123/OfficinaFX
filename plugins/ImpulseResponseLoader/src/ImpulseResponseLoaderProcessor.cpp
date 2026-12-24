@@ -217,6 +217,25 @@ void ImpulseResponseLoaderProcessor::prepareDsp (double sampleRate, int maxBlock
     builder->notify();
 }
 
+void ImpulseResponseLoaderProcessor::onHostReset() noexcept
+{
+    // Transport stop: forget the audio played so far (the convolution tails, the delay lines and the
+    // filter states), so that the next start does not replay it. The IRs and the settings stay.
+    for (auto* set : { current, fading })
+        if (set != nullptr)
+            for (int k = 0; k < 2; ++k)
+                if (set->has[k])
+                    set->eng[k].reset();
+    for (int c = 0; c < 2; ++c)
+    {
+        // the delay times (cur) are kept: only the stored audio goes
+        std::fill (pre[c].buf.begin(), pre[c].buf.end(), 0.0f);
+        std::fill (dly[c].buf.begin(), dly[c].buf.end(), 0.0f);
+        for (auto* f : { &eq[c].ls, &eq[c].pk, &eq[c].hs, &eq[c].hp, &eq[c].lp })
+            f->reset();
+    }
+}
+
 void ImpulseResponseLoaderProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     {

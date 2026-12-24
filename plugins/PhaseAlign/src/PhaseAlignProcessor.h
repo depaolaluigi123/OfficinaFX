@@ -28,7 +28,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     /** True once 2 s of A and B have been recorded since the `capture` parameter was switched on. */
     bool isCaptureReady() const noexcept { return captureReady.load (std::memory_order_acquire); }

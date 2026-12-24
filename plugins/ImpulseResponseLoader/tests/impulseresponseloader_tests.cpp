@@ -263,7 +263,16 @@ OFX_TEST (parameter_text) { ofxtest::checkParameterText<Plugin>(); }
 OFX_TEST (presets_process) { ofxtest::checkPresetsProcess<Plugin>(); }
 OFX_TEST (editor_renders) { ofxtest::checkEditorRenders<Plugin>(); }
 
+// These two compare separate runs, so each run first waits for the builder thread: otherwise the
+// engine reaches the audio thread after a different number of blocks in each run (seen on a busy
+// macOS CI machine) and the outputs differ for that reason alone.
 // the host resets on transport stop: the next start must not replay audio from before (clicks)
-OFX_TEST (reset_clears_state) { ofxtest::checkResetClearsState<ofx::impulseresponseloader::ImpulseResponseLoaderProcessor>(); }
+OFX_TEST (reset_clears_state)
+{
+    ofxtest::checkResetClearsState<Plugin> ([] (Rig& rig) { OFX_CHECK (rig.proc.waitUntilIdle()); });
+}
 // Some hosts change the block size with the CPU load: the output must not change with it
-OFX_TEST (host_block_sizes) { ofxtest::checkBlockSizeIndependence<ofx::impulseresponseloader::ImpulseResponseLoaderProcessor>(); }
+OFX_TEST (host_block_sizes)
+{
+    ofxtest::checkBlockSizeIndependence<Plugin> ([] (Rig& rig) { OFX_CHECK (rig.proc.waitUntilIdle()); });
+}

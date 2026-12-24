@@ -35,7 +35,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return 12.0; }
 
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -59,6 +59,7 @@ public:
 
 protected:
     void prepareDsp (double sampleRate, int maxBlockSize) override;
+    void onHostReset() noexcept override;
     void processDsp (juce::AudioBuffer<float>& buffer) override;
 
 private:

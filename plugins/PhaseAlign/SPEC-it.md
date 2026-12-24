@@ -28,7 +28,8 @@ originale basato su tecniche pubbliche.
 
 ## Comportamento
 
-- Align: A = ingresso principale, B = ingresso sidechain se attivo, altrimenti A = canale sinistro e B = canale destro
+- Align: A = ingresso principale, B = ingresso sidechain se attivo (in LV2: dopo che ha
+  portato un segnale, perché LV2 non distingue un sidechain non collegato dal silenzio), altrimenti A = canale sinistro e B = canale destro
   dell'ingresso principale (il segnale di ascolto va su entrambe le uscite). Per percorso: guadagno e polarità, due
   sezioni passa-tutto, ritardo. Le sezioni passa-tutto hanno modulo esattamente unitario (1° ordine, 2° ordine RBJ,
   shelf = due sezioni del 1° ordine).

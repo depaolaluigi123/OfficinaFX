@@ -463,7 +463,7 @@ void EQMatchProcessor::processDsp (juce::AudioBuffer<float>& buffer)
     const bool wantSource = learnSrcPtr->load() > 0.5f;
     const bool wantReference = ! wantSource && learnRefPtr->load() > 0.5f;
     learnBlock (kSource, wantSource, left, right, n, mono);
-    if (isSidechainActive() && buffer.getNumChannels() >= 4)
+    if (isSidechainConnected() && buffer.getNumChannels() >= 4)
         learnBlock (kReference, wantReference, buffer.getReadPointer (2), buffer.getReadPointer (3), n, mono);
     else
         learnBlock (kReference, wantReference, left, right, n, mono);

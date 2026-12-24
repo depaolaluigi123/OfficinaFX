@@ -14,7 +14,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
 
     /** Required by the shared editor header bar and by ofxtest::checkPresetsProcess(). */
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
 protected:
     void prepareDsp (double sampleRate, int maxBlockSize) override;

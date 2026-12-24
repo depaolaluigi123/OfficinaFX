@@ -1,11 +1,14 @@
-OfficinaFX - VST3 plugins for Linux (x86, 64-bit and 32-bit)
-=============================================================
+OfficinaFX - VST3 and LV2 plugins for Linux (x86, 64-bit and 32-bit)
+=====================================================================
 
-Copy this whole OfficinaFX folder to your personal VST3 folder, then rescan the plugins in your DAW.
-From the folder where you extracted the archive:
+Each format has its own archive: the "-VST3" one holds the OfficinaFX folder (VST3 plugins), the
+"-LV2" one the OfficinaFX-LV2 folder (LV2 plugins). Both contain this file.
+Install the format your DAW uses (or both), then rescan the plugins in your DAW.
+From the folder where you extracted the archives:
 
-    mkdir -p ~/.vst3
-    cp -r OfficinaFX ~/.vst3/
+    mkdir -p ~/.vst3 ~/.lv2
+    cp -r OfficinaFX ~/.vst3/                 # VST3: this whole folder
+    cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/        # LV2: the .lv2 folders, not OfficinaFX-LV2 itself
 
 Remove older copies of the same plugins (for example directly in ~/.vst3), or the DAW will show
 them twice.

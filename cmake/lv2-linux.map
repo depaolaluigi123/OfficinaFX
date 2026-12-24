@@ -1,0 +1,7 @@
+/* The only symbols a Linux LV2 exports. Everything else stays private: otherwise the C++ runtime
+   and the shared OfficinaFX code of a plugin could get mixed with those of the host or of the
+   other plugins. */
+{
+  global: lv2_descriptor; lv2ui_descriptor;
+  local: *;
+};

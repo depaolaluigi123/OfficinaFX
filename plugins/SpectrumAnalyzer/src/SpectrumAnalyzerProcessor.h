@@ -32,7 +32,7 @@ public:
 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
-    core::PresetManager& getPresets() noexcept { return presets; }
+    core::PresetManager& getPresets() noexcept override { return presets; }
 
     // ---- GUI thread API
     /** Reads (and clears the peak fields of) the level meters. */

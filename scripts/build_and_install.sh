@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds ONLY the version for this computer and installs the plugins in the "OfficinaFX"
-# folder inside the VST3 folder of the current user, where the DAWs look for them. Linux: the first
+# Builds ONLY the version for this computer and installs the VST3 plugins in the "OfficinaFX"
+# folder inside the VST3 folder of the current user, and the LV2 plugins directly in the LV2 folder
+# of the current user, where the DAWs look for them. Linux: the first
 # variant that this system supports (standard, then old_distros, then manylinux2014).
 set -euo pipefail
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,9 +12,9 @@ case "${1:-}" in
     echo "Usage: build_and_install.sh [options]"
     echo
     echo "Builds only the version for this computer, then installs the plugins in:"
-    echo "  Linux    ~/.vst3/OfficinaFX"
-    echo "  Windows  %LOCALAPPDATA%\\Programs\\Common\\VST3\\OfficinaFX"
-    echo "  macOS    ~/Library/Audio/Plug-Ins/VST3/OfficinaFX"
+    echo "  Linux    ~/.vst3/OfficinaFX (VST3) and ~/.lv2 (LV2)"
+    echo "  Windows  %LOCALAPPDATA%\\Programs\\Common\\VST3\\OfficinaFX (VST3) and %APPDATA%\\LV2 (LV2)"
+    echo "  macOS    ~/Library/Audio/Plug-Ins/VST3/OfficinaFX (VST3) and ~/Library/Audio/Plug-Ins/LV2 (LV2)"
     echo "Plugins with the same name are replaced. If a test fails, nothing is installed."
     echo
     ofx_options_help
