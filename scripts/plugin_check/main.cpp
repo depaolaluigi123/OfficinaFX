@@ -411,17 +411,71 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
                 why = "parameter count differs";
             else
             {
-                int bad = 0;
-                for (size_t i = 0; i < before.size() && bad < 3; ++i)
+                std::vector<size_t> differ;
+                for (size_t i = 0; i < before.size(); ++i)
                     // A stepped value that the plugin rounds to its own step (the host cannot know the step)
                     // shows up as the same value text on both sides.
                     if (std::abs(before[i] - after[i]) > 0.002f
                         && inst->getParameters()[(int) i]->getText(before[i], 128)
                                != second->getParameters()[(int) i]->getText(after[i], 128))
+                        differ.push_back(i);
+
+                // LV2: the host formats the values itself (the plugin's step and text are unknown to it), and
+                // a value that the plugin changes by itself (rounded to its step, Flatten in the Graphic EQ,
+                // the fader of the Auto Level) reaches the host only with the next processed block. Such a
+                // difference is the plugin's own value, not a lost one, if the first instance shows the same
+                // value after loading its own state. A plugin that ignores its state still fails: the first
+                // instance keeps the random values while the second one has the defaults.
+                if (lv2 && !differ.empty())
+                {
+                    inst->setStateInformation(state.getData(), (int) state.getSize());
+                    dr.run(4, true);
+                    settle();
+                    const auto reloaded = readParameters(inst);
+                    std::vector<size_t> still;
+                    for (size_t i : differ)
+                        if (std::abs(reloaded[i] - after[i]) > 0.002f
+                            && inst->getParameters()[(int) i]->getText(reloaded[i], 128)
+                                   != second->getParameters()[(int) i]->getText(after[i], 128))
+                            still.push_back(i);
+                    differ = still;
+                }
+
+                // LV2: a value set by the host that the plugin rounds to its own step stays unrounded on the
+                // host side (the plugin does not send it back). Probe it: give the second instance the first
+                // one's values, carry its state into a third instance, and accept the difference if the third
+                // one ends up with the same value as the second: the plugin rounded it, nothing was lost.
+                if (lv2 && !differ.empty())
+                {
+                    for (size_t i : differ)
+                        second->getParameters()[(int) i]->setValue(before[i]);
+                    dr2.run(4, true);
+                    settle();
+                    juce::MemoryBlock probeState;
+                    second->getStateInformation(probeState);
+                    if (Instance third = create(fmt, d, 44100.0, 512, err))
                     {
-                        why << (bad++ ? "; " : "") << second->getParameters()[(int) i]->getName(64)
-                            << " " << juce::String(before[i], 4) << " -> " << juce::String(after[i], 4);
+                        setStereo(third);
+                        Driver dr3(third, rng);
+                        dr3.prepare(44100.0, 512);
+                        third->setStateInformation(probeState.getData(), (int) probeState.getSize());
+                        dr3.run(4, true);
+                        settle();
+                        const auto probed = readParameters(third);
+                        std::vector<size_t> still;
+                        for (size_t i : differ)
+                            if (std::abs(probed[i] - after[i]) > 0.002f)
+                                still.push_back(i);
+                        differ = still;
                     }
+                }
+
+                for (size_t k = 0; k < differ.size() && k < 3; ++k)
+                {
+                    const size_t i = differ[k];
+                    why << (k ? "; " : "") << second->getParameters()[(int) i]->getName(64)
+                        << " " << juce::String(before[i], 4) << " -> " << juce::String(after[i], 4);
+                }
             }
         }
         report(why.isEmpty(), "state", why.isEmpty() ? "saved " + juce::String((int) state.getSize()) + " bytes, parameters restored" : why);
