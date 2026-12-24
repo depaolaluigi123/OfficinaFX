@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the VST3 plugins for macOS as universal binaries (Apple Silicon + Intel, 64-bit only: macOS has no 32-bit support).
+# Builds the VST3 and LV2 plugins for macOS as universal binaries (Apple Silicon + Intel, 64-bit only: macOS has no 32-bit support).
 # Needs the Xcode command line tools (xcode-select --install), CMake and 7-Zip.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../common.sh"

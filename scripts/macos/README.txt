@@ -1,14 +1,23 @@
-OfficinaFX - VST3 plugins for macOS (Apple Silicon and Intel)
-==============================================================
+OfficinaFX - VST3 and LV2 plugins for macOS (Apple Silicon and Intel)
+======================================================================
 
-Copy this whole OfficinaFX folder into this folder, then rescan the plugins in your DAW
-(remove older copies of the same plugins there first, or the DAW will show them twice):
+This folder has the VST3 plugins; the LV2 plugins are in the OfficinaFX-LV2 folder next to it.
+Install the format your DAW uses (or both), then rescan the plugins in your DAW
+(remove older copies of the same plugins there first, or the DAW will show them twice).
+
+VST3: copy this whole OfficinaFX folder into
 
     ~/Library/Audio/Plug-Ins/VST3
+
+LV2: copy the .lv2 folders inside OfficinaFX-LV2 (not OfficinaFX-LV2 itself: LV2 hosts do not
+look into subfolders) into
+
+    ~/Library/Audio/Plug-Ins/LV2
 
 The plugins are not notarized by Apple. If macOS blocks them after a download, run:
 
     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/OfficinaFX
+    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/LV2/Officina*.lv2
 
 Copyright (C) 2026 Luigi De Paola
 OfficinaFX is free software under the GNU GPL version 3. The full license text is in LICENSE.txt.

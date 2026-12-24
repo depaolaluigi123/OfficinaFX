@@ -7,9 +7,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Every target (JUCE in ofx_juce, the shared libraries, the plugins) keeps its symbols hidden: a plugin
-# exports only its VST3 entry points. Otherwise, on macOS, dyld merges the plugin's weak JUCE symbols
+# exports only its VST3 or LV2 entry points. Otherwise, on macOS, dyld merges the plugin's weak JUCE symbols
 # with those of a host that also contains JUCE, and the two copies mix their data (for example a
-# String freed by the other copy's allocator: a crash seen with vst3_check and the Parametric EQ).
+# String freed by the other copy's allocator: a crash seen with the VST3 check and the Parametric EQ).
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
@@ -59,8 +59,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 # ---------------------------------------------------------------- plugin formats
-# VST3 only (no Standalone, AU, LV2, VST2 or CLAP).
-set(OFX_PLUGIN_FORMATS VST3)
+# VST3 and LV2 (no Standalone, AU, VST2 or CLAP).
+set(OFX_PLUGIN_FORMATS VST3 LV2)
 
 include(cmake/OfxJuce.cmake)   # compiles the JUCE modules once into the static library ofx_juce
 include(cmake/OfxPlugin.cmake) # ofx_add_plugin(), ofx_add_plugin_tests()
@@ -75,7 +75,7 @@ add_subdirectory(libs/ofx_gui)
 
 if(OFX_BUILD_TESTS)
   add_subdirectory(libs/ofx_test)
-  add_subdirectory(scripts/vst3_check) # host-side checker used by the <Name>_vst3 tests
+  add_subdirectory(scripts/plugin_check) # host-side checker used by the <Name>_vst3 and <Name>_lv2 tests
 endif()
 
 # ---------------------------------------------------------------- plugin auto-discovery

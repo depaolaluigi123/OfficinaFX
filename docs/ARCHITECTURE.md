@@ -14,14 +14,14 @@ Framework: JUCE **7.0.12** (latest GPLv3 version), downloaded by CMake with Fetc
 3. Every plugin is **stereo 2-in/2-out** (plus an optional stereo sidechain bus where needed) with a `mono`
    parameter ("Mono" checkbox): when enabled, the input is summed `(L+R)/2`, processed once and
    copied to both outputs.
-4. Format: **VST3 only** (no VST2, AU, LV2, CLAP or Standalone).
+4. Formats: **VST3 and LV2** (no VST2, AU, CLAP or Standalone), both built from the same code on every platform.
 5. Audio thread: no allocations, locks, I/O or logging in `processBlock`. Everything is pre-allocated in `prepareToPlay`.
 6. Robustness: denormal flushing (`juce::ScopedNoDenormals`), filter state in `double`,
    NaN/Inf protection (if an output is not finite, reset the DSP state and output silence for that block).
 
 ## Languages (English default, Italian)
 - **Plugins:** a single binary with a language selector in the header menu (English / Italiano).
-  Default: English. The suite consists of N independent plugins (one VST3 per effect) and the language
+  Default: English. The suite consists of N independent plugins (one VST3 and one LV2 per effect) and the language
   is **per plugin**: changing it in the Compressor Gate does not change the other plugins in the suite.
   It is saved in that plugin's settings file (`juce::PropertiesFile`,
   user data folder `OfficinaFX/<PluginName>/settings.xml`), so it is remembered the next time that plugin is opened;
@@ -98,6 +98,9 @@ a new plugin that needs one can include it instead of writing it again.
 - Each plugin keeps its tests in `plugins/<Name>/tests/*.cpp` (every file is compiled into the single executable
   `<Name>_tests`; CTest runs it at 44.1 kHz and 96 kHz as `<Name>_44100` and `<Name>_96000`). Shared libraries
   have their own: `libs/ofx_dsp/tests`, `libs/ofx_gui/tests` (`ofx_dsp_tests`, `ofx_gui_tests`).
+- Every plugin also gets two host checks of its finished bundles, `<Name>_vst3` and `<Name>_lv2` (labels `vst3`
+  and `lv2`): `scripts/plugin_check` loads the `.vst3` or the `.lv2` with JUCE's own hosting code and checks scan
+  data, stereo, parameters, audio, state, lifecycle and the editor. Nothing has to be written for them.
 - The harness is `libs/ofx_test` (`#include <ofx/test/OfxTest.h>` and `<ofx/test/ProcessorTests.h>`): `OFX_TEST`,
   `OFX_CHECK`, `OFX_CHECK_NEAR`, signal generators (`sine`, `noise`, `impulse`, `silence`, `constant`, `denormal`),
   measurements (`peakDb`, `rmsDb`, `peakDbTail`, ...), `ofxtest::Rig<Processor>` (prepared processor, `set(id, value)`,
@@ -118,8 +121,14 @@ ctest --test-dir build -C Release
 - Cache options: `OFX_ONLY` (list of plugin folder names, subset build), `OFX_EXTRA_PLUGINS` (plugin folders
   outside `plugins/`, e.g. `templates/PluginTemplate`), `OFX_BUILD_TESTS` (default ON), `OFX_BUILD_LIB_TESTS`
   (also build `libs/*/tests` when `OFX_ONLY` is set; otherwise they are skipped then), `OFX_COPY_AFTER_BUILD`
-  (default OFF, copies the VST3s into the system folder), `OFX_JUCE_DIR` (existing JUCE source folder; picked up
-  automatically from `build/_deps/juce-src` when it exists, so extra build folders do not download JUCE again).
+  (default OFF, copies the VST3 and LV2 plugins into the user's plugin folders), `OFX_JUCE_DIR` (existing JUCE source
+  folder; picked up automatically from `build/_deps/juce-src` when it exists, so extra build folders do not download
+  JUCE again).
+- LV2: JUCE writes the `.ttl` files of each bundle after linking, by loading the plugin with its `juce_lv2_helper`
+  (so LV2 is built on the system it is for, like everything else). `cmake/OfxJuce.cmake` compiles the plugins with a
+  copy of JUCE's LV2 wrapper that fixes one bug of 7.0.12 (an unconnected optional input, such as the sidechain, made
+  the plugin crash); the JUCE folder itself is not changed. On Linux each format exports only its own entry points
+  (`cmake/vst3-linux.map`, `cmake/lv2-linux.map`).
 
 ## How to add a plugin
 Adding a plugin never requires editing a shared file (root CMake, test lists, translation table). Several people
@@ -149,12 +158,14 @@ No edit anywhere else is needed: the root `CMakeLists.txt` finds `plugins/*/CMak
 **2. CMakeLists.txt** (this is all of it):
 ```cmake
 ofx_add_plugin(
-  NAME MyFx                       # = folder name; targets: MyFx (VST3), MyFx_core, MyFx_tests
+  NAME MyFx                       # = folder name; targets: MyFx_VST3, MyFx_LV2, MyFx_core, MyFx_tests
   PRODUCT_NAME "Officina MyFx"
   PLUGIN_CODE Omfx                # unique, 4 chars
   DESCRIPTION "What it does"
   VST3_CATEGORIES Fx)             # e.g. Fx Dynamics / Fx EQ / Fx Reverb
 ```
+The LV2 URI is `urn:officinafx:<name in lower case>` (here `urn:officinafx:myfx`): hosts store it in their sessions,
+so, like `PLUGIN_CODE`, it must never change once the plugin is published.
 `src/*.cpp` (except `PluginEntry.cpp`) goes into the static lib `MyFx_core` (linked to `ofx_gui`, `ofx_core`,
 `ofx_dsp`; its `src/` is a public include dir, so tests can `#include <MyFxProcessor.h>`). Optional arguments:
 `SOURCES` (extra files), `LINK` (extra libraries), `TEST_RATES` (default `44100 96000`), and the flag `MIDI_INPUT`
@@ -220,6 +231,6 @@ cmake -S . -B build-myfx -G "Visual Studio 17 2022" -A x64 -DOFX_ONLY=MyFx
 cmake --build build-myfx --config Release --parallel
 ctest --test-dir build-myfx -C Release --output-on-failure
 ```
-The VST3 ends up in `build-myfx/plugins/MyFx/MyFx_artefacts/Release/VST3/`. To also run the shared library tests add
+The VST3 ends up in `build-myfx/plugins/MyFx/MyFx_artefacts/Release/VST3/`, the LV2 in `.../Release/LV2/`. To also run the shared library tests add
 `-DOFX_BUILD_LIB_TESTS=ON`. To try the template itself:
-`-DOFX_ONLY=CompressorGate -DOFX_EXTRA_PLUGINS=templates/PluginTemplate` and build the targets `PluginTemplate_tests` / `PluginTemplate_VST3`.
+`-DOFX_ONLY=CompressorGate -DOFX_EXTRA_PLUGINS=templates/PluginTemplate` and build the targets `PluginTemplate_tests` / `PluginTemplate_VST3` / `PluginTemplate_LV2`.

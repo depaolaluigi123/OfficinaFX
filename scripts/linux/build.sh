@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the VST3 plugins for Linux (x86, 64-bit and 32-bit) in Docker containers, one per variant:
+# Builds the VST3 and LV2 plugins for Linux (x86, 64-bit and 32-bit) in Docker containers, one per variant:
 #   standard       Debian 11, for current distributions
 #   old_distros    Debian 10, for older distributions
 #   manylinux2014  CentOS 7, maximum compatibility
@@ -53,7 +53,7 @@ ofx_require docker "Install Docker, or use 'scripts/linux/build.sh native' to bu
 
 case "$variant" in
   *-32bit) [ "$INSTALL" -eq 0 ] ||
-    ofx_die "--install is not available for the 32-bit variants: they would replace the 64-bit plugins in $install_dir" ;;
+    ofx_die "--install is not available for the 32-bit variants: they would replace the 64-bit plugins in $install_dir and $(ofx_lv2_dir)" ;;
 esac
 
 # The plugins are installed by this script, not in the container (which has another home folder).

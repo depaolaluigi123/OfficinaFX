@@ -5,7 +5,7 @@
 <h1 align="center">OfficinaFX</h1>
 
 <p align="center">
-  <b>OfficinaFX</b> è una suite libera e open source di <b>70 plugin di effetti audio</b> in formato <b>VST3</b> per Linux, Windows e macOS: dinamica, equalizzazione, modulazione, riverbero, saturazione, strumenti stereo e di misura, restauro audio.
+  <b>OfficinaFX</b> è una suite libera e open source di <b>70 plugin di effetti audio</b> nei formati <b>VST3</b> e <b>LV2</b> per Linux, Windows e macOS: dinamica, equalizzazione, modulazione, riverbero, saturazione, strumenti stereo e di misura, restauro audio.
 </p>
 
 <p align="center">
@@ -30,7 +30,9 @@ Ogni plugin è descritto in `plugins/<Nome>/SPEC-it.md`.
 
 ## Installazione
 
-Estrai il file `.7z` del tuo sistema (se il sistema non riesce ad aprirlo, installa [7-Zip](https://www.7-zip.org); su Debian/Ubuntu `sudo apt install p7zip-full`, su macOS `brew install sevenzip`) e copia la cartella `OfficinaFX` che contiene, così com'è, in una di queste cartelle:
+Estrai il file `.7z` del tuo sistema (se il sistema non riesce ad aprirlo, installa [7-Zip](https://www.7-zip.org); su Debian/Ubuntu `sudo apt install p7zip-full`, su macOS `brew install sevenzip`). Contiene due cartelle: `OfficinaFX` con i plugin VST3 e `OfficinaFX-LV2` con i plugin LV2. Installa il formato che usa la tua DAW, oppure entrambi.
+
+**VST3.** Copia la cartella `OfficinaFX`, così com'è, in una di queste cartelle:
 
 | Sistema | Solo per te | Per tutti gli utenti (servono i permessi di amministratore) |
 |---|---|---|
@@ -43,18 +45,32 @@ Scegli il file a 64 o a 32 bit in base alla tua DAW: un plugin a 32 bit funziona
 
 Ogni plugin è una cartella intera (per esempio `OfficinaFX/Officina Delay.vst3`): non estrarne i singoli file. Se la cartella di destinazione non esiste, creala; poi fai una nuova scansione dei plugin nella DAW. Se hai copie più vecchie degli stessi plugin (per esempio direttamente nella cartella VST3), eliminale, altrimenti la DAW li mostra due volte.
 
+**LV2.** Copia le cartelle `.lv2` che si trovano dentro `OfficinaFX-LV2` (non la cartella `OfficinaFX-LV2` stessa: gli host LV2 non guardano nelle sottocartelle) in una di queste cartelle:
+
+| Sistema | Solo per te | Per tutti gli utenti (servono i permessi di amministratore) |
+|---|---|---|
+| Linux | `~/.lv2/` | `/usr/lib/lv2/` o `/usr/local/lib/lv2/` |
+| Windows | `%APPDATA%\LV2\` | `%COMMONPROGRAMFILES%\LV2\` |
+| macOS | `~/Library/Audio/Plug-Ins/LV2/` | `/Library/Audio/Plug-Ins/LV2/` |
+
+Valgono le stesse regole: scegli 64 o 32 bit in base alla tua DAW, tieni intera ogni cartella `.lv2` ed elimina le copie più vecchie degli stessi plugin.
+
+In LV2 l'ingresso sidechain di un plugin è sempre presente, anche quando non vi è collegato nulla, e il plugin non può distinguere i due casi. Phase Align allinea quindi l'ingresso principale con il sidechain (non il suo canale sinistro con il destro) ed EQ Match impara il riferimento dal sidechain: negli host LV2 collega un segnale al loro sidechain.
+
 Per esempio, su Linux:
 
 ```
 7z x OfficinaFX-linux-64bit.7z
-mkdir -p ~/.vst3
+mkdir -p ~/.vst3 ~/.lv2
 cp -r OfficinaFX ~/.vst3/
+cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/
 ```
 
 I plugin per macOS non sono autenticati da Apple. Se macOS li blocca dopo un download, esegui:
 
 ```
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/OfficinaFX
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/LV2/Officina*.lv2
 ```
 
 ## Compilazione
@@ -71,10 +87,10 @@ Serve CMake 3.22 o successivo (le immagini Docker lo contengono già). La prima 
 
 ```
 ./build.sh                # tutte le versioni possibili su questo computer, compresse in dist/
-./build_and_install.sh    # solo la versione per questo computer, installata in "OfficinaFX" nella tua cartella VST3
+./build_and_install.sh    # solo la versione per questo computer, installata nelle tue cartelle VST3 e LV2
 ```
 
-Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni indicate sotto. Su Linux `build_and_install.sh` compila una sola variante: la `standard`, o una più vecchia se il tuo sistema lo richiede. Installa tutti i plugin nella sottocartella `OfficinaFX` della tua cartella VST3 (su Linux `~/.vst3/OfficinaFX/`, la stessa cartella degli archivi) e sostituisce quelli già installati con lo stesso nome (anche se si trovano direttamente nella cartella VST3); se un test fallisce, non installa nulla.
+Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni indicate sotto. Su Linux `build_and_install.sh` compila una sola variante: la `standard`, o una più vecchia se il tuo sistema lo richiede. Installa tutti i plugin VST3 nella sottocartella `OfficinaFX` della tua cartella VST3 (su Linux `~/.vst3/OfficinaFX/`, la stessa cartella degli archivi) e i plugin LV2 direttamente nella tua cartella LV2 (su Linux `~/.lv2/`, su macOS `~/Library/Audio/Plug-Ins/LV2/`, su Windows `%APPDATA%\LV2\`), e sostituisce quelli già installati con lo stesso nome (anche i VST3 che si trovano direttamente nella cartella VST3); se un test fallisce, non installa nulla.
 
 `build.sh` compila per tutti i sistemi possibili sul tuo computer, esegue i test e mette in `dist/` un file compresso per sistema, con tutti i plugin, un `README.txt` e la versione. Per scegliere un solo sistema basta nominarlo: `bash scripts/build.sh linux`. Si può anche avviare direttamente `scripts/<sistema>/build.sh`.
 
@@ -88,7 +104,7 @@ Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni in
 
 `build.sh` compila le versioni a 64 bit. Quelle a 32 bit si compilano a richiesta (vedi sotto) e le compila GitHub Actions.
 
-I plugin non compressi restano in `package/OfficinaFX/` dentro la cartella di compilazione. Se un test fallisce, il file di quel sistema o di quella variante non viene creato.
+I plugin non compressi restano in `package/OfficinaFX/` (VST3) e `package/OfficinaFX-LV2/` (LV2) dentro la cartella di compilazione. Se un test fallisce, il file di quel sistema o di quella variante non viene creato.
 
 ### Varianti per Linux
 
@@ -113,9 +129,9 @@ Ogni variante esiste anche a 32 bit (`standard-32bit`, `old_distros-32bit`, `man
 | `--only "Delay;Reverb"` | compila solo questi plugin (nomi delle cartelle in `plugins/`) |
 | `--no-tests` | salta i test |
 | `--build-only` | compila plugin e test senza eseguirli |
-| `--unit` / `--vst3` | esegue solo i test unitari / solo i controlli VST3 |
-| `--no-editor` | i controlli VST3 non aprono gli editor |
-| `--install` | copia i plugin anche nella sottocartella `OfficinaFX` della tua cartella VST3 personale |
+| `--unit` / `--vst3` / `--lv2` | esegue solo i test unitari / solo i controlli VST3 / solo i controlli LV2 |
+| `--no-editor` | i controlli VST3 e LV2 non aprono gli editor |
+| `--install` | copia i plugin anche nella sottocartella `OfficinaFX` della tua cartella VST3 personale e nella tua cartella LV2 personale |
 | `--debug` | compilazione Debug |
 | `--clean` | riparte da una cartella di compilazione vuota |
 | `--jobs N` | numero di processi in parallelo |
@@ -136,7 +152,7 @@ Si può usare anche CMake direttamente: vedi la sezione "Build" di `docs/ARCHITE
 
 ## Test
 
-Per ogni plugin girano due tipi di test, entrambi registrati in CTest: i test unitari (`<Nome>_44100`, `<Nome>_96000`, etichetta `unit`) e un controllo VST3 (`<Nome>_vst3`, etichetta `vst3`). Il controllo, `scripts/vst3_check`, carica il `.vst3` finito come farebbe un host e verifica dati di scansione, stereo, parametri, audio con più frequenze e dimensioni di blocco (valori finiti, limitati, non silenzio), modifiche casuali dei parametri, salvataggio e caricamento dello stato, nuova preparazione, cicli di creazione e distruzione ed editor. Il tempo di elaborazione è stampato solo a titolo informativo.
+Per ogni plugin girano tre tipi di test, tutti registrati in CTest: i test unitari (`<Nome>_44100`, `<Nome>_96000`, etichetta `unit`), un controllo VST3 (`<Nome>_vst3`, etichetta `vst3`) e un controllo LV2 (`<Nome>_lv2`, etichetta `lv2`). I controlli, `scripts/plugin_check`, caricano il `.vst3` o il `.lv2` finito come farebbe un host e verificano dati di scansione, stereo, parametri, audio con più frequenze e dimensioni di blocco (valori finiti, limitati, non silenzio), modifiche casuali dei parametri, salvataggio e caricamento dello stato, nuova preparazione, cicli di creazione e distruzione ed editor. Il tempo di elaborazione è stampato solo a titolo informativo.
 
 ```
 bash scripts/build.sh --build-only   # compila plugin e test senza eseguire nulla
@@ -144,7 +160,7 @@ bash scripts/test.sh                 # esegue i test della build esistente di qu
 bash scripts/test.sh old_distros     # Linux: indica la variante da provare (predefinita: standard)
 ```
 
-`scripts/test.sh` accetta `--only "A;B"` (nomi interi dei plugin), `--unit`, `--vst3`, `--jobs N`, `--debug` e `--no-editor`. Scrive XML JUnit in `test-results/<sistema>/` (su Linux `test-results/linux-<variante>/`), stampa i test falliti e restituisce un codice diverso da zero se uno fallisce o se non ne gira nessuno. Sotto GitHub Actions scrive anche annotazioni di errore e una tabella riassuntiva. Su Linux senza display usa `xvfb-run`. `scripts/build.sh` senza `--build-only` esegue gli stessi test dopo la compilazione.
+`scripts/test.sh` accetta `--only "A;B"` (nomi interi dei plugin), `--unit`, `--vst3`, `--lv2`, `--jobs N`, `--debug` e `--no-editor`. Scrive XML JUnit in `test-results/<sistema>/` (su Linux `test-results/linux-<variante>/`), stampa i test falliti e restituisce un codice diverso da zero se uno fallisce o se non ne gira nessuno. Sotto GitHub Actions scrive anche annotazioni di errore e una tabella riassuntiva. Su Linux senza display usa `xvfb-run`. `scripts/build.sh` senza `--build-only` esegue gli stessi test dopo la compilazione.
 
 ## Struttura del repository
 

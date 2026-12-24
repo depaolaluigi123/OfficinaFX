@@ -51,3 +51,55 @@ target_compile_definitions(ofx_juce PUBLIC
 
 # The module sources are third-party code compiled with the project flags but without warnings.
 set_target_properties(ofx_juce PROPERTIES FOLDER "OfficinaFX/libs")
+
+# ---------------------------------------------------------------- fix in the LV2 plugin wrapper
+# JUCE 7.0.12 declares the ports of a bus that is disabled by default (the optional sidechain) as
+# lv2:connectionOptional, so a host may leave them unconnected (a null pointer), but then copies every
+# input port into the processing buffer without checking: the plugin crashes in such a host (JUCE's
+# own LV2 host does it). The plugins compile a copy of the wrapper in which an unconnected input is
+# silence. The JUCE source tree is not modified, so this also works with OFX_JUCE_DIR.
+get_target_property(_ofx_lv2_sources juce_audio_plugin_client_LV2 INTERFACE_SOURCES)
+set(_ofx_lv2_fixed_sources)
+set(_ofx_lv2_fixed_dir "${CMAKE_BINARY_DIR}/juce_fixed/juce_audio_plugin_client")
+foreach(_f IN LISTS _ofx_lv2_sources)
+  if(_f MATCHES "juce_audio_plugin_client_LV2\\.(cpp|mm)$")
+    get_filename_component(_ofx_lv2_dir "${_f}" DIRECTORY)
+    file(READ "${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp" _ofx_lv2_code)
+    string(REPLACE "\r\n" "\n" _ofx_lv2_code "${_ofx_lv2_code}") # the JUCE sources use CRLF
+    set(_ofx_lv2_old [=[
+        for (auto i = 0, end = processor->getTotalNumInputChannels(); i < end; ++i)
+            audio.copyFrom (i, 0, ports.getBufferForAudioInput (i), audio.getNumSamples());
+]=])
+    set(_ofx_lv2_new [=[
+        for (auto i = 0, end = processor->getTotalNumInputChannels(); i < end; ++i)
+        {
+            if (const auto* input = ports.getBufferForAudioInput (i)) // OfficinaFX: optional ports may be null
+                audio.copyFrom (i, 0, input, audio.getNumSamples());
+            else
+                audio.clear (i, 0, audio.getNumSamples());
+        }
+]=])
+    string(FIND "${_ofx_lv2_code}" "${_ofx_lv2_old}" _ofx_lv2_at)
+    if(_ofx_lv2_at EQUAL -1)
+      message(FATAL_ERROR "cmake/OfxJuce.cmake: the LV2 wrapper of this JUCE version is not the expected one "
+                          "(${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp): review the LV2 fix")
+    endif()
+    string(REPLACE "${_ofx_lv2_old}" "${_ofx_lv2_new}" _ofx_lv2_code "${_ofx_lv2_code}")
+    file(CONFIGURE OUTPUT "${_ofx_lv2_fixed_dir}/juce_audio_plugin_client_LV2.cpp" CONTENT "${_ofx_lv2_code}" @ONLY)
+    if(_f MATCHES "\\.mm$")
+      # macOS compiles the wrapper as Objective-C++, through a file that includes the .cpp.
+      file(CONFIGURE OUTPUT "${_ofx_lv2_fixed_dir}/juce_audio_plugin_client_LV2.mm"
+           CONTENT "#include \"juce_audio_plugin_client_LV2.cpp\"\n" @ONLY)
+      list(APPEND _ofx_lv2_fixed_sources "${_ofx_lv2_fixed_dir}/juce_audio_plugin_client_LV2.mm")
+    else()
+      list(APPEND _ofx_lv2_fixed_sources "${_ofx_lv2_fixed_dir}/juce_audio_plugin_client_LV2.cpp")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ofx_lv2_dir}/juce_audio_plugin_client_LV2.cpp")
+  else()
+    list(APPEND _ofx_lv2_fixed_sources "${_f}")
+  endif()
+endforeach()
+if(NOT _ofx_lv2_fixed_sources MATCHES "juce_fixed")
+  message(FATAL_ERROR "cmake/OfxJuce.cmake: the LV2 wrapper source of JUCE was not found")
+endif()
+set_property(TARGET juce_audio_plugin_client_LV2 PROPERTY INTERFACE_SOURCES "${_ofx_lv2_fixed_sources}")
