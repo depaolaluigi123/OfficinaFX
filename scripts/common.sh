@@ -351,14 +351,17 @@ plistlib.dump(d,open(p,"wb"))' "$plist"
 }
 
 # ofx_build <build folder> <dist name> <install folder> <archive name> [extra cmake configure arguments...]
-# The unpacked plugins stay in <build folder>/package: OfficinaFX (the VST3 plugins and the documents)
-# and OfficinaFX-LV2 (the LV2 plugins); dist/<dist name> gets only the archive, with both folders.
+# The unpacked plugins stay in <build folder>/package: OfficinaFX (the VST3 plugins) and OfficinaFX-LV2
+# (the LV2 plugins), each with the documents. dist/<dist name> gets only one archive per format:
+# <archive name>-VST3.7z with the OfficinaFX folder and <archive name>-LV2.7z with OfficinaFX-LV2
+# (a Debug build adds -debug at the end: <archive name>-VST3-debug.7z).
 ofx_build() {
-  local build_dir="$1" system="$2" install_dir="$3" archive_name="$4" tests=ON count lv2_count
+  local build_dir="$1" system="$2" install_dir="$3" archive_name="$4" tests=ON count lv2_count folder
   local dist_dir="$ROOT_DIR/dist/$2" package="$1/package/OfficinaFX" lv2_package="$1/package/OfficinaFX-LV2"
+  local debug="" archives=""
   shift 4
   [ "$RUN_TESTS" -eq 1 ] || tests=OFF
-  [ "$CONFIG" = Release ] || archive_name="$archive_name-debug"
+  [ "$CONFIG" = Release ] || debug="-debug"
   if [ "$CLEAN" -eq 1 ] && [ -d "$build_dir" ]; then
     ofx_info "Deleting $build_dir"
     rm -rf "$build_dir"
@@ -384,16 +387,22 @@ ofx_build() {
   [ "$count" -gt 0 ] || ofx_die "no plugin was produced"
   [ "$lv2_count" -eq "$count" ] || ofx_die "$count VST3 plugins but $lv2_count LV2 plugins were produced"
   [ -z "${OFX_MAX_GLIBC:-}" ] || ofx_check_glibc "$(dirname "$package")" "$OFX_MAX_GLIBC"
-  cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$package/"
-  cp "$ROOT_DIR/LICENSE" "$package/LICENSE.txt"
-  cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$package/"
-  ofx_version > "$package/VERSION"
+  # Every archive is complete on its own: the README, the license, the notices and the version.
+  for folder in "$package" "$lv2_package"; do
+    cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$folder/"
+    cp "$ROOT_DIR/LICENSE" "$folder/LICENSE.txt"
+    cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$folder/"
+    ofx_version > "$folder/VERSION"
+  done
   ofx_apply_icons "$package" "$system"
 
-  ofx_info "Compressing $count plugins (VST3 and LV2)"
+  ofx_info "Compressing $count plugins (one archive for VST3, one for LV2)"
   rm -rf "$dist_dir"
   mkdir -p "$dist_dir"
-  ofx_archive "$(dirname "$package")" "$dist_dir/$archive_name" "$(basename "$package")" "$(basename "$lv2_package")"
-  ofx_info "Done: $count plugins (VST3 and LV2) in ${ARCHIVE#"$ROOT_DIR"/}"
+  ofx_archive "$(dirname "$package")" "$dist_dir/$archive_name-VST3$debug" "$(basename "$package")"
+  archives="${ARCHIVE#"$ROOT_DIR"/}"
+  ofx_archive "$(dirname "$lv2_package")" "$dist_dir/$archive_name-LV2$debug" "$(basename "$lv2_package")"
+  archives="$archives and ${ARCHIVE#"$ROOT_DIR"/}"
+  ofx_info "Done: $count plugins in $archives"
   [ "$INSTALL" -eq 0 ] || ofx_install "$package" "$install_dir"
 }

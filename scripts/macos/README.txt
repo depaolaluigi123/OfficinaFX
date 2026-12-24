@@ -1,11 +1,12 @@
 OfficinaFX - VST3 and LV2 plugins for macOS (Apple Silicon and Intel)
 ======================================================================
 
-This folder has the VST3 plugins; the LV2 plugins are in the OfficinaFX-LV2 folder next to it.
+Each format has its own archive: the "-VST3" one holds the OfficinaFX folder (VST3 plugins), the
+"-LV2" one the OfficinaFX-LV2 folder (LV2 plugins). Both contain this file.
 Install the format your DAW uses (or both), then rescan the plugins in your DAW
 (remove older copies of the same plugins there first, or the DAW will show them twice).
 
-VST3: copy this whole OfficinaFX folder into
+VST3: copy the whole OfficinaFX folder into
 
     ~/Library/Audio/Plug-Ins/VST3
 

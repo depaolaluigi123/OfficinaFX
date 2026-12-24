@@ -1,11 +1,12 @@
 OfficinaFX - VST3 and LV2 plugins for Windows (64-bit and 32-bit)
 ==================================================================
 
-This folder has the VST3 plugins; the LV2 plugins are in the OfficinaFX-LV2 folder next to it.
+Each format has its own archive: the "-VST3" one holds the OfficinaFX folder (VST3 plugins), the
+"-LV2" one the OfficinaFX-LV2 folder (LV2 plugins). Both contain this file.
 Install the format your DAW uses (or both), then rescan the plugins in your DAW
 (remove older copies of the same plugins there first, or the DAW will show them twice).
 
-VST3: copy this whole OfficinaFX folder into one of these folders:
+VST3: copy the whole OfficinaFX folder into one of these folders:
 
     C:\Program Files\Common Files\VST3              (all users)
     %LOCALAPPDATA%\Programs\Common\VST3             (only you)
