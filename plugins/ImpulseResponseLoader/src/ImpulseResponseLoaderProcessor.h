@@ -59,6 +59,7 @@ public:
 
 protected:
     void prepareDsp (double sampleRate, int maxBlockSize) override;
+    void onHostReset() noexcept override;
     void processDsp (juce::AudioBuffer<float>& buffer) override;
 
 private:
