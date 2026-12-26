@@ -1,6 +1,8 @@
 # Builds and tests the plugins for Linux (three variants, 64-bit and 32-bit), macOS (64-bit) and
 # Windows (64-bit and 32-bit) with the same scripts
-# used locally. Pushing a tag also publishes the compressed files as a GitHub release.
+# used locally, and turns the Linux builds into .deb and .rpm packages. Pushing a tag also publishes
+# the compressed files and the packages as a GitHub release and, when enabled (see README.md,
+# "Automatic builds and releases"), the APT and DNF repositories on GitHub Pages and the AUR package.
 name: Build
 
 on:
@@ -81,10 +83,57 @@ jobs:
           path: dist/${{ matrix.dist }}/*
           if-no-files-found: error
 
+  packages:
+    name: Linux packages (.deb, .rpm)
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # .deb from the Debian 11 build (glibc 2.31: Debian 11, Ubuntu 20.04 and newer), .rpm from the
+      # Debian 10 one (glibc 2.28: RHEL 8 and newer, every current Fedora and openSUSE).
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-standard
+          path: archives/deb-amd64
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-standard-32bit
+          path: archives/deb-i386
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-old_distros
+          path: archives/rpm-amd64
+      - name: Install nfpm
+        env:
+          NFPM_VERSION: 2.49.2
+          NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+        run: |
+          mkdir -p "$RUNNER_TEMP/nfpm"
+          curl -fsSL -o "$RUNNER_TEMP/nfpm.tar.gz" \
+            "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "$NFPM_SHA256  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP/nfpm" nfpm
+          echo "$RUNNER_TEMP/nfpm" >> "$GITHUB_PATH"
+      - name: Build the packages
+        env:
+          # The RPMs are signed only for a tag (the ones published), and only if the secret exists.
+          OFX_RPM_SIGNING_KEY: ${{ startsWith(github.ref, 'refs/tags/') && secrets.PACKAGES_GPG_PRIVATE_KEY || '' }}
+          OFX_RPM_SIGNING_PASSPHRASE: ${{ startsWith(github.ref, 'refs/tags/') && secrets.PACKAGES_GPG_PASSPHRASE || '' }}
+          OFX_PACKAGE_MAINTAINER: ${{ vars.PACKAGE_MAINTAINER }}
+        run: |
+          for target in deb-amd64 deb-i386 rpm-amd64; do
+            bash scripts/linux/packages.sh "${target%-*}" "${target#*-}" "archives/$target" dist/packages
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-packages
+          path: dist/packages/*
+          if-no-files-found: error
+
   release:
     name: Publish the release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [linux, macos, windows]
+    needs: [linux, macos, windows, packages]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -106,3 +155,99 @@ jobs:
               gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
           fi
           gh release upload "$TAG" release/* --clobber
+
+  # Needs the repository variable PUBLISH_PACKAGE_REPOSITORIES = true, the secret
+  # PACKAGES_GPG_PRIVATE_KEY (and PACKAGES_GPG_PASSPHRASE if the key has one) and GitHub Pages set
+  # to "GitHub Actions". Each tag replaces the repositories with the packages of that version.
+  repositories:
+    name: Publish the APT and DNF repositories (GitHub Pages)
+    if: startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_PACKAGE_REPOSITORIES == 'true'
+    needs: [packages, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-packages
+          path: packages
+      - name: Install the repository tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils createrepo-c rpm
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Build the repositories
+        env:
+          OFX_REPO_SIGNING_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
+          OFX_REPO_SIGNING_PASSPHRASE: ${{ secrets.PACKAGES_GPG_PASSPHRASE }}
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: bash scripts/linux/package_repos.sh packages site "$BASE_URL"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  # Publishes two AUR packages: officinafx-bin (the release archives) and officinafx (built from
+  # the source of the tag). Needs the repository variable PUBLISH_AUR = true, the secret
+  # AUR_SSH_PRIVATE_KEY (a key added to the AUR account) and the variables AUR_USERNAME and
+  # AUR_EMAIL (author of the AUR commits).
+  aur:
+    name: Publish the AUR packages
+    if: startsWith(github.ref, 'refs/tags/') && vars.PUBLISH_AUR == 'true'
+    needs: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # The same files as the release: their checksums go into the PKGBUILD.
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-standard
+          path: archives
+      - name: Write the PKGBUILDs
+        env:
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          MAINTAINER: ${{ vars.PACKAGE_MAINTAINER || vars.AUR_USERNAME }}
+        run: |
+          pkgver="${TAG#v}"
+          pkgver="${pkgver//-/_}"
+          vst3="$(sha256sum archives/OfficinaFX-linux-64bit-VST3.7z | cut -d' ' -f1)"
+          lv2="$(sha256sum archives/OfficinaFX-linux-64bit-LV2.7z | cut -d' ' -f1)"
+          # The source tarball that GitHub makes for the tag, as the PKGBUILD downloads it.
+          source="$(curl -fsSL --retry 3 "https://github.com/$REPOSITORY/archive/refs/tags/$TAG.tar.gz" |
+            sha256sum | cut -d' ' -f1)"
+          for pkg in officinafx-bin officinafx; do
+            mkdir -p "aur/$pkg"
+            sed -e "s|@PKGVER@|$pkgver|g" -e "s|@TAG@|$TAG|g" -e "s|@REPOSITORY@|$REPOSITORY|g" \
+                -e "s|@MAINTAINER@|$MAINTAINER|g" -e "s|@SHA256_VST3@|$vst3|g" -e "s|@SHA256_LV2@|$lv2|g" \
+                -e "s|@SHA256_SOURCE@|$source|g" "scripts/linux/aur/$pkg/PKGBUILD.in" > "aur/$pkg/PKGBUILD"
+            ! grep -n '@[A-Z0-9_]*@' "aur/$pkg/PKGBUILD" || { echo "unfilled placeholder in $pkg" >&2; exit 1; }
+            cat "aur/$pkg/PKGBUILD"
+          done
+      - uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: officinafx-bin
+          pkgbuild: aur/officinafx-bin/PKGBUILD
+          commit_username: ${{ vars.AUR_USERNAME }}
+          commit_email: ${{ vars.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Update to ${{ github.ref_name }}
+      - uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: officinafx
+          pkgbuild: aur/officinafx/PKGBUILD
+          commit_username: ${{ vars.AUR_USERNAME }}
+          commit_email: ${{ vars.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Update to ${{ github.ref_name }}

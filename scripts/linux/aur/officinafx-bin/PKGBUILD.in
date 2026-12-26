@@ -1,0 +1,47 @@
+# Template of the AUR package officinafx-bin (prebuilt), filled in and published by the "aur" job of
+# .github/workflows/build.yml when a tag is pushed: @PKGVER@, @TAG@, @REPOSITORY@, @MAINTAINER@,
+# @SHA256_VST3@ and @SHA256_LV2@ are replaced there. It repackages the 64-bit "standard" archives
+# of the GitHub release, as two packages: officinafx-vst3-bin and officinafx-lv2-bin.
+# Maintainer: @MAINTAINER@
+pkgbase=officinafx-bin
+pkgname=(officinafx-vst3-bin officinafx-lv2-bin)
+pkgver=@PKGVER@
+pkgrel=1
+_tag=@TAG@
+pkgdesc='Free and open-source suite of 70 audio effect plugins'
+arch=(x86_64)
+url='https://github.com/@REPOSITORY@'
+license=(GPL-3.0-or-later)
+depends=(glibc freetype2 libx11 libxext)
+optdepends=('libxcursor: mouse cursors in the plugin windows'
+            'libxinerama: multi-monitor support'
+            'libxrandr: display scaling'
+            'libxrender: drawing in the plugin windows')
+options=(!strip !debug)
+source=("OfficinaFX-$pkgver-VST3.7z::$url/releases/download/$_tag/OfficinaFX-linux-64bit-VST3.7z"
+        "OfficinaFX-$pkgver-LV2.7z::$url/releases/download/$_tag/OfficinaFX-linux-64bit-LV2.7z")
+sha256sums=('@SHA256_VST3@'
+            '@SHA256_LV2@')
+
+_docs() {
+  install -Dm644 "$1/LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
+  install -Dm644 "$1/THIRD_PARTY_NOTICES.txt" "$pkgdir/usr/share/doc/$pkgname/THIRD_PARTY_NOTICES.txt"
+}
+
+package_officinafx-vst3-bin() {
+  pkgdesc+=' (VST3)'
+  provides=(officinafx-vst3)
+  conflicts=(officinafx-vst3)
+  install -d "$pkgdir/usr/lib/vst3/OfficinaFX"
+  cp -a "$srcdir/OfficinaFX/"*.vst3 "$pkgdir/usr/lib/vst3/OfficinaFX/"
+  _docs "$srcdir/OfficinaFX"
+}
+
+package_officinafx-lv2-bin() {
+  pkgdesc+=' (LV2)'
+  provides=(officinafx-lv2)
+  conflicts=(officinafx-lv2)
+  install -d "$pkgdir/usr/lib/lv2"
+  cp -a "$srcdir/OfficinaFX-LV2/"*.lv2 "$pkgdir/usr/lib/lv2/"
+  _docs "$srcdir/OfficinaFX-LV2"
+}

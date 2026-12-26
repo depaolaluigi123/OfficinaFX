@@ -32,6 +32,8 @@ Ogni plugin è descritto in `plugins/<Nome>/SPEC-it.md`.
 
 Estrai il file `.7z` del tuo sistema (se il sistema non riesce ad aprirlo, installa [7-Zip](https://www.7-zip.org); su Debian/Ubuntu `sudo apt install p7zip-full`, su macOS `brew install sevenzip`). Per ogni sistema ci sono due archivi, uno per formato: `…-VST3.7z` contiene la cartella `OfficinaFX` con i plugin VST3, `…-LV2.7z` la cartella `OfficinaFX-LV2` con i plugin LV2. Scarica il formato che usa la tua DAW, oppure entrambi.
 
+Su Linux puoi anche installare i plugin dai repository dei pacchetti: vedi [Pacchetti per Linux](#pacchetti-per-linux-apt-dnf-aur).
+
 **VST3.** Copia la cartella `OfficinaFX`, così com'è, in una di queste cartelle:
 
 | Sistema | Solo per te | Per tutti gli utenti (servono i permessi di amministratore) |
@@ -73,6 +75,34 @@ I plugin per macOS non sono autenticati da Apple. Se macOS li blocca dopo un dow
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/OfficinaFX
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/LV2/Officina*.lv2
 ```
+
+### Pacchetti per Linux (APT, DNF, AUR)
+
+Su Linux (x86) i plugin sono disponibili anche come pacchetti: `officinafx-vst3` installa i plugin VST3 in `/usr/lib/vst3/OfficinaFX/`, `officinafx-lv2` i plugin LV2 in `/usr/lib/lv2/` (`/usr/lib64/lv2/` su Fedora, RHEL e openSUSE). Gli aggiornamenti arrivano poi dal gestore dei pacchetti insieme al resto del sistema. Rimuovi le copie installate a mano dagli archivi, altrimenti la DAW mostra i plugin due volte. I file `.deb` e `.rpm` sono allegati anche a ogni release GitHub.
+
+Debian 11, Ubuntu 20.04 e successive (64 e 32 bit):
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://depaolaluigi123.github.io/OfficinaFX/officinafx.gpg | sudo tee /etc/apt/keyrings/officinafx.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/officinafx.gpg] https://depaolaluigi123.github.io/OfficinaFX/apt stable main" | sudo tee /etc/apt/sources.list.d/officinafx.list
+sudo apt update
+sudo apt install officinafx-vst3 officinafx-lv2
+```
+
+Fedora, RHEL / Rocky / Alma 8 e successive (64 bit):
+
+```
+sudo curl -fsSL -o /etc/yum.repos.d/officinafx.repo https://depaolaluigi123.github.io/OfficinaFX/rpm/officinafx.repo
+sudo dnf install officinafx-vst3 officinafx-lv2
+```
+
+openSUSE: `sudo zypper addrepo https://depaolaluigi123.github.io/OfficinaFX/rpm/officinafx.repo`, poi `sudo zypper install officinafx-vst3 officinafx-lv2`.
+
+Arch Linux e derivate, dall'AUR, con un helper AUR come `yay`. Due versioni, che si sostituiscono a vicenda:
+
+- `yay -S officinafx-vst3-bin officinafx-lv2-bin` (package base `officinafx-bin`): i plugin della release, pronti in un minuto;
+- `yay -S officinafx-vst3 officinafx-lv2` (package base `officinafx`): compilati sul tuo computer dal sorgente della release, con JUCE. Richiede un po' di tempo (tutti i 70 plugin) e i test non vengono eseguiti.
 
 ## Compilazione
 
@@ -155,6 +185,13 @@ Si può usare anche CMake direttamente: vedi la sezione "Build" di `docs/ARCHITE
 ### Build e release automatiche (GitHub Actions)
 
 `.github/workflows/build.yml` compila e prova le tre varianti Linux (a 64 e a 32 bit), macOS (solo 64 bit) e Windows (a 64 e a 32 bit) sulle macchine di GitHub, a ogni push su `main` e a ogni pull request. Pubblicando un tag (per esempio `v1.0`) crea anche una release GitHub con tutti i file compressi e i loro checksum (`SHA256SUMS.txt`), se tutte le build e i test riescono. La versione viene dal tag Git; senza tag, da `CMakeLists.txt`.
+
+Il job `packages` trasforma le build Linux in pacchetti `.deb` (da `standard` e `standard-32bit`) e `.rpm` (da `old_distros`, per RHEL 8) con `scripts/linux/packages.sh` e [nfpm](https://nfpm.goreleaser.com); con un tag vengono allegati alla release. Altri due job girano solo per un tag, dopo averli attivati nelle impostazioni del repository (Settings → Secrets and variables → Actions):
+
+- `repositories` pubblica i repository APT e DNF firmati su GitHub Pages (`scripts/linux/package_repos.sh`; ogni tag li sostituisce con quella versione). Servono Pages con sorgente "GitHub Actions" (Settings → Pages), la variabile `PUBLISH_PACKAGE_REPOSITORIES` = `true` e il secret `PACKAGES_GPG_PRIVATE_KEY`, una chiave privata RSA in formato ASCII (le versioni vecchie di rpm non verificano le firme EdDSA) che firma anche gli RPM; `PACKAGES_GPG_PASSPHRASE` se ha una passphrase. Per crearla: `gpg --quick-gen-key "OfficinaFX packages" rsa4096 sign never`, poi `gpg --armor --export-secret-keys "OfficinaFX packages"`. Tieni sempre la stessa chiave: gli utenti hanno la sua parte pubblica.
+- `aur` invia i modelli in `scripts/linux/aur/`, completati con versione e checksum, ai pacchetti AUR `officinafx-bin` (archivi della release) e `officinafx` (compilato dal tarball sorgente del tag). Servono le variabili `PUBLISH_AUR` = `true`, `AUR_USERNAME` e `AUR_EMAIL` (autore dei commit sull'AUR) e il secret `AUR_SSH_PRIVATE_KEY`, una chiave SSH privata la cui parte pubblica è nell'account AUR (My Account → SSH Public Key).
+
+La variabile facoltativa `PACKAGE_MAINTAINER` (`Nome <email>`) imposta il maintainer dei pacchetti.
 
 ## Test
 

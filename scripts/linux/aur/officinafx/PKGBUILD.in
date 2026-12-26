@@ -1,0 +1,66 @@
+# Template of the AUR package officinafx (built from source), filled in and published by the "aur"
+# job of .github/workflows/build.yml when a tag is pushed: @PKGVER@, @TAG@, @REPOSITORY@,
+# @MAINTAINER@ and @SHA256_SOURCE@ are replaced there. Two packages: officinafx-vst3 and
+# officinafx-lv2. JUCE is a source of its own, so nothing is downloaded during build(). The tests
+# are not built: they need a display and double the build time (the release builds run them).
+# Maintainer: @MAINTAINER@
+pkgbase=officinafx
+pkgname=(officinafx-vst3 officinafx-lv2)
+pkgver=@PKGVER@
+pkgrel=1
+_tag=@TAG@
+_juce=7.0.12
+pkgdesc='Free and open-source suite of 70 audio effect plugins'
+arch=(x86_64)
+url='https://github.com/@REPOSITORY@'
+license=(GPL-3.0-or-later)
+depends=(glibc freetype2 libx11 libxext)
+makedepends=(cmake ninja alsa-lib fontconfig libxinerama libxrandr libxcursor libxcomposite libxrender mesa)
+optdepends=('libxcursor: mouse cursors in the plugin windows'
+            'libxinerama: multi-monitor support'
+            'libxrandr: display scaling'
+            'libxrender: drawing in the plugin windows')
+# No LTO: every plugin links the whole JUCE library, and LTO would recompile it 140 times.
+options=(!lto !debug)
+# GitHub drops the "v" of the tag from the folder name: v1.0 unpacks to OfficinaFX-1.0.
+_srcname="OfficinaFX-${_tag#v}"
+source=("OfficinaFX-$pkgver.tar.gz::$url/archive/refs/tags/$_tag.tar.gz"
+        "JUCE-$_juce.tar.gz::https://github.com/juce-framework/JUCE/archive/refs/tags/$_juce.tar.gz")
+sha256sums=('@SHA256_SOURCE@'
+            '94e3b35e1990cd67f59736bb5e1eff1cfd9590b16fea82696f309a8f59452434')
+
+build() {
+  cmake -S "$_srcname" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DOFX_BUILD_TESTS=OFF \
+    -DOFX_JUCE_DIR="$srcdir/JUCE-$_juce" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+  cmake --build build
+}
+
+# _install_bundles <VST3|LV2> <extension> <destination>: copies the plugin bundles that JUCE put in
+# build/plugins/<Name>/<Name>_artefacts/Release/<format>/.
+_install_bundles() {
+  install -d "$3"
+  find "$srcdir/build/plugins" -type d -path "*_artefacts/Release/$1/*" -name "*.$2" -prune \
+    -exec cp -a {} "$3/" \;
+  compgen -G "$3/*.$2" >/dev/null || { echo "no $1 plugin was built" >&2; return 1; }
+}
+
+_docs() {
+  install -Dm644 "$srcdir/$_srcname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/$_srcname/THIRD_PARTY_NOTICES.txt" \
+    "$pkgdir/usr/share/doc/$pkgname/THIRD_PARTY_NOTICES.txt"
+}
+
+package_officinafx-vst3() {
+  pkgdesc+=' (VST3)'
+  _install_bundles VST3 vst3 "$pkgdir/usr/lib/vst3/OfficinaFX"
+  _docs
+}
+
+package_officinafx-lv2() {
+  pkgdesc+=' (LV2)'
+  _install_bundles LV2 lv2 "$pkgdir/usr/lib/lv2"
+  _docs
+}
