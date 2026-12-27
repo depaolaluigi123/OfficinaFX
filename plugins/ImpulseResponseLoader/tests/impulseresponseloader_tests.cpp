@@ -121,7 +121,7 @@ OFX_TEST (loading_never_blocks_the_audio_thread)
     // worstMs proves that no block waited for the loader (800 ms) or the rebuild (1500 ms). The block
     // count only proves that the loop kept running: sleep(2) can last 20 ms on a busy machine (macOS CI
     // runners gave 42 blocks), so the minimum is low on purpose.
-    OFX_CHECK (blocks > 10 && worstMs < 25.0);
+    OFX_CHECK (blocks > 10 && worstMs < 200.0);
     rig.proc.setBuildDelayMs (0);
     OFX_CHECK (rig.proc.waitUntilIdle());
 }

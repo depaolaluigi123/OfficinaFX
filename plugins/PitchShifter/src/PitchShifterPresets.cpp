@@ -24,7 +24,8 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
     };
     const P harmony { { i::mode, (float) kHarmony }, { i::formant, 1.0f } };
     return {
-        { "Default", {} },
+        // follow the scale is off in every other preset (the declared default), so they sound as they always did
+        { "Default", { { i::followScale, 1.0f } } },
         { "Octave Up", { { i::semitones, 12.0f }, { i::formant, 0.0f }, { i::mix, 100.0f } } },
         { "Octave Down", { { i::semitones, -12.0f }, { i::mix, 100.0f } } },
         { "Fifth Blend", { { i::semitones, 7.0f }, { i::mix, 45.0f }, { i::formant, 1.0f } } },
@@ -40,6 +41,8 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
                                 voice (3, true, -5, 0, -8, -45, 50), voice (4, true, 12, 0, -8, 45, 65),
                                 voice (5, true, -12, 0, -8, -20, 80), voice (6, true, 0, 14, -8, 20, 95) }) },
         { "Quick Detune", { { i::quality, (float) kLowLatency }, { i::semitones, 0.0f }, { i::cents, 14.0f }, { i::mix, 50.0f } } },
+        { "Scale Harmony", join ({ harmony, { { i::followScale, 1.0f }, { i::directLevel, 0.0f } },
+                                   voice (1, true, 4, 0, -5, -55, 0), voice (2, true, 7, 0, -7, 55, 0) }) },
     };
 }
 } // namespace ofx::pitchshifter

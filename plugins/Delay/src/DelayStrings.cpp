@@ -42,6 +42,7 @@ namespace
         { "t.phaseR", "Phase R", "Fase D" },
         { "t.freeze", "Freeze", "Congela" },
         { "t.snap", "Snap", "Griglia" },
+        { "t.reverse", "Reverse", "Al contrario" },
         { "t.tap", "Tap", "Tap" },
 
         // choice captions

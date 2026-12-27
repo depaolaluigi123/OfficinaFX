@@ -16,6 +16,8 @@ namespace ofx::phaser
 {
 struct Params
 {
+    bool classic = false; ///< true: `stages` first order all-pass stages; false: `notches` second order ones
+    int stages = 4;       ///< 2, 4, 6 or 8 (classic)
     int notches = 6;
     double minFreq = 200.0, maxFreq = 4000.0;
     double rate = 0.4;
@@ -39,10 +41,28 @@ struct BlockMeters
     double outPeak[2] = { 0.0, 0.0 };
 };
 
+/** First order all-pass, -90 degrees at its corner frequency. */
+struct AllPass1
+{
+    double z = 0.0;
+    static double coefficient (double fs, double hz) noexcept
+    {
+        const double g = std::tan (dsp::kPi * std::min (hz, 0.45 * fs) / fs);
+        return (g - 1.0) / (g + 1.0);
+    }
+    double process (double x, double a) noexcept
+    {
+        const double y = a * x + z;
+        z = dsp::flushTiny (x - a * y);
+        return y;
+    }
+};
+
 class Engine
 {
 public:
     static constexpr int kMaxNotches = 24;
+    static constexpr int kMaxStages = 8;
     static constexpr int kControlInterval = 16;
 
     void prepare (double sampleRate);
@@ -78,6 +98,7 @@ private:
     struct Chan
     {
         std::array<dsp::SvfFilter, kMaxNotches> stage;
+        std::array<AllPass1, kMaxStages> ap;
         dsp::FractionalDelay pre, fbLine;
         std::array<Diffuser, 4> diffuser;
         dsp::SvfFilter hp, lp;
@@ -86,7 +107,19 @@ private:
         double fbPrev = 0.0, sweep = 0.0;
     };
 
+    /** A chain and, for the classic one, its number of stages. */
+    struct Chain
+    {
+        bool classic = false;
+        int stages = 4;
+    };
+
     void updateStages (Chan& c, const Params& p, double s) noexcept;
+    static double runNotches (Chan& c, double y, int notches) noexcept;
+    static double runClassic (Chan& c, double y, double a, int stages) noexcept;
+
+    Chain now, next;          ///< chain that plays and, while `fade` runs, the one taking over
+    double fade = -1.0, fadeStep = 0.001;
 
     double fs = 44100.0, smooth = 0.999;
     std::array<Chan, 2> chan;

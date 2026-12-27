@@ -28,9 +28,12 @@ void Engine::prepare (double sampleRate)
 
     for (auto& c : chan)
     {
-        c.line.prepare (size);
+        // backwards playback reads up to twice the delay time (plus modulation)
+        c.line.prepare (2 * size + (int) (0.05 * fs));
+        c.backwards.prepare (fs);
         c.loop.prepare (fs);
     }
+    reverseStep = 1.0 / (0.030 * fs);
     tapLine.prepare (size);
     tapLoop.prepare (fs);
     for (auto& t : tapState)
@@ -67,6 +70,7 @@ void Engine::clearEngineState (int engine)
         for (auto& c : chan)
         {
             c.line.reset();
+            c.backwards.reset();
             c.loop.reset();
             c.wowPhase = c.flutterPhase = 0.0;
         }
@@ -179,6 +183,7 @@ void Engine::process (const Params& p, const dsp::HostTempo& tempo, float* left,
             tapState[t].delaySm = tapTarget[t];
         for (size_t b = 0; b < bandDelaySm.size(); ++b)
             bandDelaySm[b] = bandTarget[b];
+        reverseMix = p.reverse ? 1.0 : 0.0;
         mixSm.setCurrent (p.mix);
         gainSm.setCurrent (p.outGain);
         firstBlock = false;
@@ -249,7 +254,10 @@ void Engine::processStereo (const Params& p, double inL, double inR, double& wet
 
     advancePhase (modPhase, p.modRate, fs);
 
+    reverseMix = p.reverse ? std::min (1.0, reverseMix + reverseStep) : std::max (0.0, reverseMix - reverseStep);
+
     double raw[2], wet[2];
+    double forward[2]; // what a frozen loop recirculates, so that backwards playback does not change it
     for (size_t c = 0; c < 2; ++c)
     {
         auto& ch = chan[c];
@@ -264,7 +272,15 @@ void Engine::processStereo (const Params& p, double inL, double inR, double& wet
             advancePhase (ch.flutterPhase, 6.3 + 0.7 * (double) c, fs);
             mod += tapeWobble (ch.wowPhase, ch.flutterPhase, fs);
         }
-        raw[c] = ch.line.read (clampDelay (ch.delaySm + mod));
+        raw[c] = forward[c] = ch.line.read (clampDelay (ch.delaySm + mod));
+        if (reverseMix > 0.0)
+        {
+            // the length is the set time, not the glide towards it
+            const double back = ch.backwards.process (ch.line, stereoTarget[c], mod);
+            raw[c] += reverseMix * (back - raw[c]);
+        }
+        else
+            ch.backwards.reset();
         const double colored = ch.loop.character.process (raw[c], p.character);
         wet[c] = p.freeze ? raw[c] : colored;
     }
@@ -273,7 +289,7 @@ void Engine::processStereo (const Params& p, double inL, double inR, double& wet
     {
         auto& ch = chan[c];
         const size_t src = pingPong ? 1 - c : c;
-        const double fb = ch.loop.feedback (wet[src], raw[src], p.feedback, p.freeze);
+        const double fb = ch.loop.feedback (wet[src], forward[src], p.feedback, p.freeze);
         double x = pingPong ? (c == 0 ? 0.5 * (inL + inR) : 0.0) : (c == 0 ? inL : inR);
         if (p.freeze)
             x = 0.0;

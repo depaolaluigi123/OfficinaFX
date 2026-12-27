@@ -26,9 +26,12 @@ namespace ids
     inline constexpr const char* gain = "gain";
     inline constexpr const char* pause = "pause";
     inline constexpr const char* mono = "mono";
+    inline constexpr const char* structure = "structure";
+    inline constexpr const char* stages = "stages";
 } // namespace ids
 
 enum Waveform { kSine = 0, kTriangle, kSawUp, kSawDown, kSquare, kRandom };
+enum Structure { kByStages = 0, kByNotches };
 enum WetMode { kMixMode = 0, kWetOnly };
 
 enum MeterSlot { kMeterInL = 0, kMeterInR, kMeterOutL, kMeterOutR };

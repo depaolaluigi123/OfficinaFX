@@ -2,7 +2,7 @@
 
 # Officina Pitch Shifter (`Opit`, Fx|Pitch Shift)
 
-Pitch shifter with up to 6 harmony voices, with formant control. Stereo, suite-wide `mono` (input summed, identical
+Pitch shifter with up to 6 harmony voices that can follow a musical scale, with formant control. Stereo, suite-wide `mono` (input summed, identical
 output on both channels) and `bypass` (host bypass, delayed by the reported latency). Original DSP from public techniques.
 
 ## Parameters
@@ -21,6 +21,8 @@ output on both channels) and `bypass` (host bypass, delayed by the reported late
 | `animation` | 0 .. 100 % | 0 | random slow pitch (up to +-18 ct) and time (0..12 ms) variation per voice |
 | `link` | bool | off | all voices use the level of voice 1 |
 | `outGain` | -24 .. +12 dB | 0 | |
+| `followScale` | bool | on (new instance) | intervals follow the scale (both modes); declared default off, see below |
+| `scaleKey`, `scaleType` | C .. B; Major, Minor, Harmonic minor, Melodic minor, Dorian, Phrygian, Lydian, Mixolydian, Locrian, Major pentatonic, Minor pentatonic, Blues | C, Major | dimmed while `followScale` is off |
 
 ## Behaviour
 
@@ -41,7 +43,37 @@ output on both channels) and `bypass` (host bypass, delayed by the reported late
 
 ## Tests (44.1 and 96 kHz)
 
+Follow the scale: thirds of C major over two octaves in both modes and qualities (20 cents), interval arithmetic in all
+keys and scales, bends, octaves, cents, chords and silence, change timing, steadiness on string-like notes, block size
+independence, CPU, old state and presets.
+
 Shared checks (fuzz, state, mono, bypass for both qualities, translations, parameter text, presets, editor) plus: +12/-12 st
 on 440 Hz -> 880/220 Hz (+-1 %, both modes), fractional shift, spectral purity (High quality >= 95 % of energy within +-2 %
 of the target) and no clicks (max sample step <= 1.5 peak 2 pi f / fs, both modes), formant-filtered pulse train envelope
 peak within +-15 % with preservation (and moving > 15 % without), exact delayed pass-through at 0 st, harmony voices.
+
+## Follow the scale
+
+- `semitones` and `pitch1..6` are then the wish: what sounds is the interval to the note of the scale nearest to
+  `played note + wish` (on a tie, the one nearer to the played note). A played note outside the scale counts as its
+  nearest scale note (the lower one on a tie) for the choice of the degree; its own deviation (bends, vibrato) is kept,
+  because only the interval changes. 0 and whole octaves stay exact. Cents, animation and formants stay on top.
+- The played note comes from two monophonic detectors on L+R: a 22 ms window that hears notes from 110 Hz up, and a
+  55 ms window down to 40 Hz, used while the first hears nothing, and an 80 ms window for what lies below (down to the
+  low B of a five string bass, 30.9 Hz), which has the last word there. A note counts when the clarity is at least 0.95 and its fundamental is present (-28 dB of the power or more; below 110 Hz a clarity of 0.92 is enough if the fundamental has -22 dB:
+  chords of near simple ratios otherwise look like a low note). A change needs a distance of more than 0.65 semitones from the present note (octaves apart do not count), twice in a row.
+  Without a clear note the last interval stays; after 0.5 s the set fixed interval returns.
+- Limits, measured on clean recordings: guitar single notes are right 98 .. 100 % of the time, but about 1 chord in 10
+  (about 1 in 30 for another player) still gives a note for more than a fifth of its length, mostly one of its own
+  notes, and then gets that note's interval. On bass, notes that ring into each other (let ring, harmonics) keep the
+  louder one; slides and bends are followed as they move.
+- The interval glides in 20 ms. The voice panels and the Shift read-out show the interval that is sounding.
+- No latency is added. The new interval is decided about 20 .. 30 ms after a new note from C3 up (60 .. 70 ms from E1
+  to C2, 90 .. 100 ms below E1). In High quality the STFT latency is the look-ahead: it is heard 15 .. 30 ms after the note comes out (50 ms on
+  the lowest notes). In Low latency the change follows the note by the decision time or more.
+- Old sessions and user presets do not contain `followScale` and therefore load with it off; for the same reason the
+  host's "default value" of the parameter is off, while a new instance and the Default preset switch it on. Factory
+  presets other than Default and "Scale Harmony" keep it off.
+
+The scale works in both modes, Shift (the single transposition) and Harmony: there is no mode without it, so the scale
+row is never dimmed by the mode.

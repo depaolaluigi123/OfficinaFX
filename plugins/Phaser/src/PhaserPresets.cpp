@@ -9,7 +9,8 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
     namespace i = ids;
     std::vector<core::FactoryPreset> presets;
 
-    presets.push_back ({ "Default", {} });
+    // the others do not set `structure`: its declared default is the notch network
+    presets.push_back ({ "Default", { { i::structure, (float) kByStages } } });
 
     presets.push_back ({ "Slow Wash",
                          { { i::notches, 8.0f }, { i::minFreq, 150.0f }, { i::maxFreq, 3500.0f }, { i::rate, 0.12f },

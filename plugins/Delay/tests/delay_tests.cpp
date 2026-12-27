@@ -428,3 +428,206 @@ OFX_TEST (s08_editor) { ofxtest::checkEditorRenders<DelayProcessor>(); }
 OFX_TEST (reset_clears_state) { ofxtest::checkResetClearsState<ofx::delay::DelayProcessor>(); }
 // Some hosts change the block size with the CPU load: the output must not change with it
 OFX_TEST (host_block_sizes) { ofxtest::checkBlockSizeIndependence<ofx::delay::DelayProcessor>(); }
+
+// ------------------------------------------------------------------------------ reverse
+namespace
+{
+/** The definition: two grains of `len` samples, half a grain apart, reading backwards under sin^2 windows. */
+double mirrored (const Signal& x, int n, int len)
+{
+    double y = 0.0;
+    for (int g = 0; g < 2; ++g)
+    {
+        const int age = (n + g * (len / 2)) % len;
+        const double w = std::sin (3.14159265358979323846 * age / len);
+        const int at = n - 2 * age - 1;
+        y += w * w * (at >= 0 ? x[(size_t) at] : 0.0f);
+    }
+    return y;
+}
+
+Signal risingChirp (int total, int from, int length, double f0, double f1)
+{
+    Signal s ((size_t) total, 0.0f);
+    double phase = 0.0;
+    for (int i = 0; i < length; ++i)
+    {
+        phase += 2.0 * 3.14159265358979323846 * (f0 + (f1 - f0) * i / length) / sampleRate();
+        s[(size_t) (from + i)] = (float) (0.5 * std::sin (3.14159265358979323846 * i / length) * std::sin (phase));
+    }
+    return s;
+}
+} // namespace
+
+OFX_TEST (reverse_plays_the_repeat_backwards_at_the_set_time)
+{
+    MockPlayHead head;
+    head.bpm = 120.0;
+    for (int engine : { (int) kSingle, (int) kPingPong })
+        for (bool synced : { false, true })
+        {
+            Rig rig;
+            wetOnly (rig, engine);
+            rig.set (ids::reverse, 1.0f);
+            rig.set (ids::time, 200.0f);
+            rig.set (ids::sync, synced ? 10.0f : 0.0f); // 1/8 at 120 BPM = 250 ms
+            rig.proc.setPlayHead (&head);
+            const int len = (int) std::lround ((synced ? 0.25 : 0.2) * sampleRate());
+            const Signal in = risingChirp (samples (1.5), len / 4, len / 2, 200.0, 2000.0);
+            const auto out = rig.run (in, 333);
+            rig.proc.setPlayHead (nullptr);
+            double worst = 0.0;
+            for (int n = 0; n < (int) out.l.size(); ++n)
+                worst = std::max (worst, std::abs (out.l[(size_t) n] - mirrored (in, n, len)));
+            OFX_CHECK (worst < 2.0e-2);
+            std::printf ("    reverse, engine %d, %d samples: error %.2e\n", engine, len, worst);
+        }
+    // a rising ramp comes back falling
+    Rig rig;
+    wetOnly (rig);
+    rig.set (ids::reverse, 1.0f);
+    rig.set (ids::time, 200.0f);
+    const int len = samplesFor (200.0);
+    Signal ramp ((size_t) (4 * len));
+    for (size_t i = 0; i < ramp.size(); ++i)
+        ramp[i] = (float) (0.5 * (double) i / (double) ramp.size());
+    const auto out = rig.run (ramp, 480);
+    const size_t mid = (size_t) (2 * len + len / 2); // one grain alone here
+    OFX_CHECK (out.l[mid + 20] < out.l[mid - 20]);
+}
+
+OFX_TEST (reverse_feedback_stays_bounded)
+{
+    for (int engine : { (int) kSingle, (int) kPingPong })
+        for (float time : { 1.0f, 150.0f, 4000.0f })
+        {
+            Rig rig;
+            rig.set (ids::engine, (float) engine);
+            rig.set (ids::reverse, 1.0f);
+            rig.set (ids::time, time);
+            rig.set (ids::feedback, 110.0f);
+            rig.set (ids::mix, 100.0f);
+            const auto out = rig.run (ofxtest::noise (samples (10.0), 1.0f, 4), 480);
+            OFX_CHECK (ofxtest::isBounded (out.l, 8.0f) && ofxtest::isBounded (out.r, 8.0f));
+        }
+}
+
+// Freeze with reverse: the frozen loop stays as it is and is played backwards, over and over.
+OFX_TEST (reverse_freeze_repeats_the_loop_backwards)
+{
+    Rig rig;
+    wetOnly (rig);
+    rig.set (ids::time, 200.0f);
+    const int len = samplesFor (200.0);
+    const Signal in = risingChirp (2 * len, len, len, 300.0, 1500.0);
+    rig.run (in, 480);
+    rig.set (ids::freeze, 1.0f);
+    rig.set (ids::reverse, 1.0f);
+    const auto out = rig.run (ofxtest::silence (20 * len), 480);
+    double worst = 0.0;
+    for (int n = 2 * len; n < 19 * len; ++n)
+        worst = std::max (worst, (double) std::abs (out.l[(size_t) n] - out.l[(size_t) (n + len)]));
+    OFX_CHECK (worst < 2.0e-2);
+    const double first = ofxtest::rmsLinear (out.l, (size_t) (2 * len), (size_t) (3 * len));
+    const double last = ofxtest::rmsLinear (out.l, (size_t) (18 * len), (size_t) (19 * len));
+    OFX_CHECK (first > 0.1 && std::abs (last - first) < 0.02 * first);
+    // switching reverse off gives the same loop forwards, untouched
+    rig.set (ids::reverse, 0.0f);
+    const auto forwards = rig.run (ofxtest::silence (6 * len), 480);
+    // the same as a loop that was never played backwards
+    Rig plain;
+    wetOnly (plain);
+    plain.set (ids::time, 200.0f);
+    plain.run (in, 480);
+    plain.set (ids::freeze, 1.0f);
+    plain.run (ofxtest::silence (20 * len), 480);
+    const auto same = plain.run (ofxtest::silence (6 * len), 480);
+    double differs = 0.0;
+    for (size_t i = (size_t) len; i < same.l.size(); ++i)
+        differs = std::max (differs, (double) std::abs (same.l[i] - forwards.l[i]));
+    OFX_CHECK (differs < 1.0e-6);
+}
+
+OFX_TEST (reverse_switching_is_click_free_and_single_only)
+{
+    Rig rig;
+    rig.set (ids::mix, 100.0f);
+    rig.set (ids::feedback, 0.0f);
+    rig.set (ids::time, 137.0f);
+    const int n = samples (0.5);
+    const auto tone = ofxtest::sine (n * 6, 330.0, -6.0);
+    const double slope = 0.501 * 6.2832 * 330.0 / sampleRate();
+    for (int part = 0; part < 6; ++part)
+    {
+        rig.set (ids::reverse, part % 2 == 1 ? 1.0f : 0.0f);
+        const auto out = rig.run (Signal (tone.begin() + part * n, tone.begin() + (part + 1) * n), 480);
+        if (part > 0) // the first repeat is still arriving in part 0
+            for (size_t i = 1; i < out.l.size(); ++i)
+                if (std::abs (out.l[i] - out.l[i - 1]) > 1.5 * slope)
+                {
+                    OFX_CHECK (false && "click");
+                    break;
+                }
+    }
+    // the multi-tap and multiband engines ignore the switch
+    for (int engine : { (int) kMultiTap, (int) kMultiband })
+    {
+        Rig a, b;
+        wetOnly (a, engine);
+        wetOnly (b, engine);
+        b.set (ids::reverse, 1.0f);
+        const auto x = ofxtest::noise (samples (1.0), 0.3f, 8);
+        OFX_CHECK (a.run (x).l == b.run (x).l);
+    }
+}
+
+// ------------------------------------------------------------------------------ mouse clicks on the switches
+namespace
+{
+juce::Button* findButton (juce::Component& parent, const juce::String& text)
+{
+    for (auto* child : parent.getChildren())
+    {
+        if (auto* b = dynamic_cast<juce::Button*> (child))
+            if (b->getButtonText() == text)
+                return b;
+        if (auto* found = findButton (*child, text))
+            return found;
+    }
+    return nullptr;
+}
+
+/** A left click in the middle of the button, which must be what the editor shows at that point. */
+void click (juce::AudioProcessorEditor& editor, const juce::String& text)
+{
+    auto* button = findButton (editor, text);
+    OFX_CHECK (button != nullptr);
+    if (button == nullptr)
+        return;
+    const auto centre = button->getLocalBounds().getCentre();
+    OFX_CHECK (editor.getComponentAt (editor.getLocalPoint (button, centre)) == button);
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), centre.toFloat(),
+                              juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                              button, button, now, centre.toFloat(), now, 1, false);
+    juce::Component& target = *button;
+    target.mouseDown (e);
+    target.mouseUp (e);
+}
+} // namespace
+
+OFX_TEST (reverse_switch_by_mouse_click)
+{
+    Rig rig;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (rig.proc.createEditor());
+    editor->setVisible (true);
+    click (*editor, "Reverse");
+    OFX_CHECK (rig.get (ids::reverse) == 1.0f);
+    click (*editor, "Reverse");
+    OFX_CHECK (rig.get (ids::reverse) == 0.0f);
+    // dimmed in the other engines: a click does nothing
+    rig.set (ids::engine, (float) kMultiTap);
+    dynamic_cast<DelayEditor&> (*editor).refreshFromMeters();
+    click (*editor, "Reverse");
+    OFX_CHECK (rig.get (ids::reverse) == 0.0f);
+}

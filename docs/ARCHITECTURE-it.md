@@ -9,6 +9,10 @@ Framework: JUCE **7.0.12** (ultima versione GPLv3), scaricato da CMake con Fetch
 1. Nessun codice, grafica, testo, preset, IR o nome di prodotto di terzi. Il DSP si scrive da zero
    usando tecniche pubbliche (filtri RBJ "Audio EQ Cookbook", compressori feed-forward in dominio log,
    ecc.). Nessun nome di marchio nel codice, nei commenti, nei nomi dei file o nel README.
+   Un'eccezione: si possono usare librerie con licenza compatibile con la GPLv3 dove un formato di file le richiede. Oggi
+   si tratta della riproduzione dei modelli neurali `.nam` (NeuralAmpModelerCore, MIT, con nlohmann/json, MIT, ed Eigen,
+   MPL-2.0); i loro avvisi sono in `THIRD_PARTY_NOTICES.txt` e non viene distribuito alcun modello né risposta
+   all'impulso. Il formato e la libreria NAM sono l'unico nome di terzi che compare, come attribuzione.
 2. Un solo sorgente per tutte le piattaforme (Windows, Linux, macOS; x86/x64/arm64). Nessun codice
    specifico di piattaforma fuori da JUCE. Nessuna intrinsics SIMD scritta a mano.
 3. Ogni plugin è **stereo 2-in/2-out** (più un bus sidechain stereo opzionale dove serve) con un parametro
@@ -44,6 +48,7 @@ libs/
   ofx_dsp/                # DSP (header + .cpp), test in libs/ofx_dsp/tests
   ofx_core/               # base processor, parametri, mono, preset manager, meter atomici, traduzioni
   ofx_gui/                # LookAndFeel della suite, knob, meter, header, grafici; test in libs/ofx_gui/tests
+  ofx_rig/                # in comune tra i plugin per chitarra e basso (vedi sotto); test in libs/ofx_rig/tests
   ofx_test/               # harness di test condiviso (helper header-only + main), vedi "Test"
 plugins/
   <NomePlugin>/           # una cartella per plugin, con SPEC.md / SPEC-it.md
@@ -73,6 +78,18 @@ un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
 - `ofx/gui/GainReductionMeter.h`: barra che mostra quanti dB toglie un compressore; testato in
   `libs/ofx_gui/tests/gui_component_tests.cpp`.
 - `ofx/gui/XYPad.h`: riquadro in cui si trascina un punto su due assi; testato in `libs/ofx_gui/tests/gui_component_tests.cpp`.
+
+## ofx_rig (plugin per chitarra e basso: Neural Amp, Rig Chain)
+Si collega con `LINK ofx_rig` in `ofx_add_plugin`.
+- `NamSlot`: un modello `.nam` come processore stereo. Caricamento in background su un unico thread condiviso, scambio
+  senza lock con dissolvenze di 10 ms, livello portato a -18 dB quando il file dichiara il proprio loudness,
+  ricampionamento alla frequenza del modello (con latenza costante) e una delle due istanze ferma mentre gli ingressi
+  sono identici. `NamEngine` è un modello mono ed è l'unico codice che vede la libreria dei modelli.
+- `IrSlot`: lo stesso per le risposte all'impulso (fino a 1 s), normalizzate in energia, senza latenza.
+- `ToneStack`, `KnobLaws` (manopole 0..10), `GuitarReverb` (molle, stanza, piastra, sala), `StreamResampler`.
+- La libreria dei modelli ed Eigen sono scaricati da CMake, fissati a un commit, e compilati in `ofx_nam`. Le opzioni di
+  cache `OFX_NAM_DIR` e `OFX_EIGEN_DIR` indicano invece sorgenti già presenti. Con `OFX_ONLY`, CMake configura
+  `ofx_rig` (e scarica le due librerie) solo se uno dei plugin scelti lo collega.
 
 ## ofx_core
 - `OfxProcessor` (deriva da `juce::AudioProcessor`): gestisce bus (main stereo, sidechain opzionale),
@@ -177,6 +194,10 @@ Argomenti opzionali: `SOURCES` (file extra), `LINK` (librerie extra), `TEST_RATE
 (default spento: il plugin dichiara `acceptsMidi() == false`). Un plugin che usa il MIDI passa `MIDI_INPUT`, fa override di
 `acceptsMidi()` restituendo true e dell'hook protetto `OfxProcessor::processMidi (const juce::MidiBuffer&)`, eseguito sul
 thread audio all'inizio di ogni blocco (anche in bypass), prima di `processDsp()`.
+Un plugin che invia MIDI passa `MIDI_OUTPUT`, fa override di `producesMidi()` restituendo true e di
+`OfxProcessor::writeMidi (juce::MidiBuffer&, int numSamples, bool bypassed)`, eseguito alla fine di ogni blocco (anche in
+bypass: chiude le note ancora accese e non invia altro). Il flag `INSTRUMENT` presenta il plugin come strumento e
+implica `MIDI_INPUT`. `plugin_check` suona un accordo agli strumenti invece di inviare loro del rumore.
 
 **3. Parametri** (`src/MyFxIds.h` per gli id stringa: sono salvati nelle sessioni, non rinominarli mai):
 ```cpp

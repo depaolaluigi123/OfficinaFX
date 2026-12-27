@@ -39,6 +39,7 @@ namespace ids
     inline constexpr const char* split1 = "split1";
     inline constexpr const char* split2 = "split2";
     inline constexpr const char* mono = "mono";
+    inline constexpr const char* reverse = "reverse";
 
     // per tap / per band parameters: id = base name + index (1-based), e.g. "tapTime3", "bandMute2"
     inline std::string indexed (const char* base, int k) { return std::string (base) + std::to_string (k); }

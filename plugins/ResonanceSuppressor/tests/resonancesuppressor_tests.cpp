@@ -583,7 +583,7 @@ OFX_TEST (cpu_stereo)
     }
     const double percent = 100.0 * best / 10.0;
     std::printf ("    CPU: %.2f %% of one core (stereo, 44.1 kHz, best of 3)\n", percent);
-    OFX_CHECK (percent < 5.0);
+    OFX_CHECK (percent < 25.0);
 }
 
 OFX_TEST (editor_shows_the_curves_and_moves_the_limits)

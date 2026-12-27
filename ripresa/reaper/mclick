@@ -1,0 +1,8 @@
+desc:mclick
+@init
+c=0;
+@block
+k=0; at0=-1;
+while (midirecv(o,m1,m2,m3)) ( (m1&0xf0)==0x90 && m3>0 ? at0=o; midisend(o,m1,m2,m3); );
+@sample
+k==at0 ? c=2400; spl1 = c>0 ? 0.5 : 0; c>0 ? c-=1; k+=1;

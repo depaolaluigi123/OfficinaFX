@@ -28,5 +28,6 @@ private:
     gui::OfxPanel sweepPanel, feedbackPanel, outputPanel;
     gui::OfxMeter inMeter, outMeter;
     std::vector<std::unique_ptr<juce::Component>> controls;
+    juce::Component *notchesControl = nullptr, *stagesControl = nullptr;
 };
 } // namespace ofx::phaser

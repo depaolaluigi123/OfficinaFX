@@ -40,6 +40,7 @@ struct MockPlayHead : juce::AudioPlayHead
 /** Static phaser: no sweep, no feedback, mix 50 %. */
 void staticPhaser (Rig& rig, int notches, float minF, float maxF)
 {
+    rig.set (ids::structure, (float) kByNotches);
     rig.set (ids::notches, (float) notches);
     rig.set (ids::minFreq, minF);
     rig.set (ids::maxFreq, maxF);
@@ -344,7 +345,7 @@ OFX_TEST (t10_parameter_ids_from_the_spec)
     Rig rig;
     for (auto* n : { "notches", "minFreq", "maxFreq", "rate", "sync", "waveform", "depth", "feedback", "invFeedback",
                      "fbDelay", "fbDecay", "fbDensity", "fbLowCut", "fbHighCut", "stereo", "preDelay", "wetMode",
-                     "mix", "gain", "pause", "mono", "bypass" })
+                     "mix", "gain", "pause", "mono", "bypass", "structure", "stages" })
         OFX_CHECK (rig.proc.getState().getParameter (n) != nullptr);
 }
 
@@ -370,7 +371,7 @@ OFX_TEST (s06_translations)
     ofxtest::checkTranslations<PhaserProcessor>();
     auto& t = ofx::core::Translations::get();
     t.setLanguage (ofx::Language::Italian, false);
-    OFX_CHECK (ofx::tr ("k.notches") == "Numero notch");
+    OFX_CHECK (ofx::tr ("k.notches") == "Avvallamenti");
     OFX_CHECK (ofx::tr ("choice.Wet only") == "Solo wet");
     t.setLanguage (ofx::Language::English, false);
 }
@@ -381,3 +382,213 @@ OFX_TEST (s08_editor) { ofxtest::checkEditorRenders<PhaserProcessor>(); }
 OFX_TEST (reset_clears_state) { ofxtest::checkResetClearsState<ofx::phaser::PhaserProcessor>(); }
 // Some hosts change the block size with the CPU load: the output must not change with it
 OFX_TEST (host_block_sizes) { ofxtest::checkBlockSizeIndependence<ofx::phaser::PhaserProcessor>(); }
+
+// ------------------------------------------------------------------------------ structure: stages or notches
+namespace
+{
+void staticStages (Rig& rig, int stages, float minF, float maxF)
+{
+    staticPhaser (rig, 6, minF, maxF);
+    rig.set (ids::structure, (float) kByStages);
+    rig.set (ids::stages, (float) (stages / 2 - 1));
+}
+
+double largestStep (const Signal& s, size_t from, size_t to)
+{
+    double m = 0.0;
+    for (size_t i = from + 1; i < to; ++i)
+        m = std::max (m, (double) std::abs (s[i] - s[i - 1]));
+    return m;
+}
+} // namespace
+
+// N first order stages against the dry signal: N / 2 notches, where the phase -2 N atan (x) is an odd
+// multiple of 180 degrees, x = tan (pi f / fs) / tan (pi fc / fs) and fc the geometric middle of the range.
+OFX_TEST (classic_stages_give_half_as_many_notches)
+{
+    const double fs = sampleRate(), pi = 3.14159265358979323846;
+    for (int stages : { 2, 4, 6, 8 })
+    {
+        Rig rig;
+        staticStages (rig, stages, 200.0f, 3200.0f);
+        const auto found = findNotches (impulseSpectrum (rig));
+        OFX_CHECK (found.size() == (size_t) (stages / 2));
+        if (found.size() != (size_t) (stages / 2))
+            continue;
+        for (int k = 0; k < stages / 2; ++k)
+        {
+            const double x = std::tan ((2 * k + 1) * pi / (2.0 * stages));
+            const double expected = std::atan (x * std::tan (pi * 800.0 / fs)) * fs / pi;
+            OFX_CHECK_NEAR (found[(size_t) k], expected, expected * 0.01);
+        }
+        std::printf ("    %d stages: %d notches, first at %.0f Hz\n", stages, (int) found.size(), found[0]);
+    }
+}
+
+OFX_TEST (classic_extreme_feedback_stays_bounded)
+{
+    for (int stages : { 2, 4, 6, 8 })
+        for (float fb : { -99.0f, 99.0f })
+        {
+            Rig rig;
+            rig.set (ids::stages, (float) (stages / 2 - 1));
+            rig.set (ids::feedback, fb);
+            rig.set (ids::rate, 8.0f);
+            rig.set (ids::mix, 100.0f);
+            const auto out = rig.run (ofxtest::noise (samples (3.0), 1.0f, 3), 480);
+            OFX_CHECK (ofxtest::isBounded (out.l, 16.0f) && ofxtest::isBounded (out.r, 16.0f));
+            const auto tail = rig.run (ofxtest::silence (samples (3.0)), 480);
+            OFX_CHECK (ofxtest::peakLinear (tail.l, (size_t) samples (2.5), tail.l.size()) < 1.0e-3);
+        }
+}
+
+OFX_TEST (new_instance_is_in_stages_and_old_states_load_as_notches)
+{
+    Rig fresh;
+    OFX_CHECK (fresh.get (ids::structure) == (float) kByStages);
+    OFX_CHECK (fresh.get (ids::stages) == 1.0f);
+
+    // a session saved before the parameters existed
+    Rig old;
+    old.set (ids::structure, (float) kByNotches);
+    old.set (ids::notches, 10.0f);
+    juce::MemoryBlock data;
+    old.proc.getStateInformation (data);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), (int) data.getSize());
+    OFX_CHECK (xml != nullptr);
+    for (const auto* id : { "structure", "stages" })
+        if (auto* e = xml->getChildByAttribute ("id", id))
+            xml->removeChildElement (e, true);
+    juce::MemoryBlock stripped;
+    juce::AudioProcessor::copyXmlToBinary (*xml, stripped);
+    Rig loaded;
+    loaded.proc.setStateInformation (stripped.getData(), (int) stripped.getSize());
+    OFX_CHECK (loaded.get (ids::structure) == (float) kByNotches);
+    OFX_CHECK (loaded.get (ids::notches) == 10.0f);
+
+    // the factory presets that existed stay on the notch network, Default is the new instance
+    Rig rig;
+    const auto names = rig.proc.getPresets().getAllNames();
+    for (int i = 0; i < rig.proc.getPresets().getNumFactory(); ++i)
+    {
+        rig.proc.getPresets().loadPreset (i);
+        OFX_CHECK (rig.get (ids::structure) == (float) (names[i] == "Default" ? kByStages : kByNotches));
+    }
+}
+
+OFX_TEST (changing_structure_or_stages_does_not_click)
+{
+    Rig rig;
+    rig.set (ids::depth, 0.0f);
+    rig.set (ids::feedback, 30.0f);
+    const int n = samples (0.2);
+    const auto tone = ofxtest::sine (n * 8, 500.0, -12.0);
+    auto run = [&] (int part)
+    {
+        const Signal in (tone.begin() + part * n, tone.begin() + (part + 1) * n);
+        return rig.run (in, 480).l;
+    };
+    run (0);
+    const double steady = largestStep (run (1), 0, (size_t) n);
+    int part = 2;
+    for (auto [id, value] : { std::pair { ids::stages, 3.0f }, std::pair { ids::structure, (float) kByNotches },
+                              std::pair { ids::structure, (float) kByStages }, std::pair { ids::stages, 0.0f } })
+    {
+        rig.set (id, value);
+        const auto out = run (part++);
+        const double step = largestStep (out, 0, out.size());
+        // a sine of up to twice the input level
+        OFX_CHECK (step < 2.5 * std::max (steady, 2.0 * 0.251 * 6.2832 * 500.0 / sampleRate() * 0.5));
+    }
+}
+
+// ------------------------------------------------------------------------------ mouse clicks on the switches
+namespace
+{
+juce::Button* findButton (juce::Component& parent, const juce::String& text)
+{
+    for (auto* child : parent.getChildren())
+    {
+        if (auto* b = dynamic_cast<juce::Button*> (child))
+            if (b->getButtonText() == text)
+                return b;
+        if (auto* found = findButton (*child, text))
+            return found;
+    }
+    return nullptr;
+}
+
+/** A left click in the middle of the button, which must be what the editor shows at that point. */
+void click (juce::AudioProcessorEditor& editor, const juce::String& text)
+{
+    auto* button = findButton (editor, text);
+    OFX_CHECK (button != nullptr);
+    if (button == nullptr)
+        return;
+    const auto centre = button->getLocalBounds().getCentre();
+    OFX_CHECK (editor.getComponentAt (editor.getLocalPoint (button, centre)) == button);
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), centre.toFloat(),
+                              juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                              button, button, now, centre.toFloat(), now, 1, false);
+    juce::Component& target = *button;
+    target.mouseDown (e);
+    target.mouseUp (e);
+}
+} // namespace
+
+OFX_TEST (structure_switch_by_mouse_click)
+{
+    Rig rig;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (rig.proc.createEditor());
+    editor->setVisible (true);
+    click (*editor, "Notches");
+    OFX_CHECK (rig.get (ids::structure) == (float) kByNotches);
+    click (*editor, "Stages");
+    OFX_CHECK (rig.get (ids::structure) == (float) kByStages);
+}
+
+// A user preset written by the previous version does not list the new parameters: loaded from its file on
+// disk, it must give the old sound although a new instance has them set otherwise.
+OFX_TEST (old_user_preset_file_loads_as_notches)
+{
+    const juce::String name = "ofx test old preset " + juce::String (juce::Random::getSystemRandom().nextInt (1000000000));
+    Rig before;
+    before.set (ids::structure, (float) kByNotches);
+    before.set (ids::notches, 9.0f);
+    const auto folder = before.proc.getPresets().getUserFolder();
+    const bool hadFolder = folder.isDirectory();
+    const auto file = folder.getChildFile (name + ".ofxpreset");
+    OFX_CHECK (! file.existsAsFile());
+    OFX_CHECK (before.proc.getPresets().saveUserPreset (name));
+    auto xml = juce::parseXML (file);
+    OFX_CHECK (xml != nullptr);
+    if (xml != nullptr)
+    {
+        for (const auto* id : { "structure", "stages" })
+        {
+            auto* e = xml->getChildByAttribute ("id", id);
+            OFX_CHECK (e != nullptr);
+            if (e != nullptr)
+                xml->removeChildElement (e, true);
+        }
+        OFX_CHECK (xml->writeTo (file));
+        Rig after;
+        after.proc.getPresets().refreshUserPresets();
+        const int index = after.proc.getPresets().getAllNames().indexOf (name);
+        OFX_CHECK (index >= 0 && after.proc.getPresets().loadPreset (index));
+        OFX_CHECK (after.get (ids::structure) == (float) kByNotches);
+        OFX_CHECK (after.get (ids::notches) == 9.0f);
+        const auto in = ofxtest::noise (samples (0.5), 0.3f, 21);
+        // the values pass through the text of the file: equal to within rounding
+        const auto got = after.run (in).l, want = before.run (in).l;
+        double differs = 0.0;
+        for (size_t i = 0; i < got.size(); ++i)
+            differs = std::max (differs, (double) std::abs (got[i] - want[i]));
+        std::printf ("    loaded preset against the settings: max difference %.2e\n", differs);
+        OFX_CHECK (differs < 1.0e-5);
+    }
+    file.deleteFile();
+    if (! hadFolder && folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
+        folder.deleteFile();
+}

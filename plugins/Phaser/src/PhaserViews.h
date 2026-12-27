@@ -17,4 +17,17 @@ private:
     void languageChanged() override { repaint(); }
     juce::AudioProcessorValueTreeState& apvts;
 };
+/** Two buttons side by side for a choice parameter with two items. */
+class TwoWaySwitch : public juce::Component, private gui::LanguageAware
+{
+public:
+    TwoWaySwitch (juce::AudioProcessorValueTreeState& state, const char* id, juce::Colour accent);
+    void resized() override;
+
+private:
+    void languageChanged() override;
+    juce::StringArray items;
+    juce::TextButton button[2];
+    std::unique_ptr<juce::ParameterAttachment> attachment;
+};
 } // namespace ofx::phaser

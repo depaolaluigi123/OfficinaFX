@@ -5,7 +5,7 @@
 <h1 align="center">OfficinaFX</h1>
 
 <p align="center">
-  <b>OfficinaFX</b> is a free and open-source suite of <b>70 audio effect plugins</b> in <b>VST3</b> and <b>LV2</b> formats for Linux, Windows and macOS: dynamics, EQ, modulation, reverb, saturation, stereo and metering tools, and audio restoration.
+  <b>OfficinaFX</b> is a free and open-source suite of <b>81 audio plugins</b> in <b>VST3</b> and <b>LV2</b> formats for Linux, Windows and macOS: dynamics, EQ, modulation, reverb, saturation, stereo and metering tools, and audio restoration.
 </p>
 
 <p align="center">
@@ -14,15 +14,18 @@
 
 Every plugin is stereo, with a Mono switch, presets and a resizable vector GUI. The interface is available in English (default) and Italian; the language is chosen per plugin from the menu in the header bar.
 
-The suite has 70 plugins:
+The suite has 81 plugins:
 
 | Group | Plugins |
 |---|---|
-| Dynamics | Compressor Gate, Multiband Compressor, Limiter, VCA Compressor, Opto Compressor, FET Compressor, Tube Comp, Diode Compressor, Smooth Compressor, Upward Downward Compressor, Transient Shaper, Sibilance Reducer, Auto Level, Single Knob FX |
-| EQ and tone | Parametric EQ, Graphic EQ, Proportional EQ, Console EQ, Inductor EQ, Passive EQ, Filter, Bass Harmonics, Exciter, Parallel Harmonics, Loudness Waveshaper, EQ Match, String Resonator |
-| Time and modulation | Delay, ADT Sim, Flanger, Phaser, Tremolo Vibrato Pan, Chorus, Frequency Shifter, Moving Sound Source, Pitch Shifter, Pitch Correction, Vocoder, EnvelopeFX |
-| Reverb | Reverb, Impulse Response Loader |
-| Tape, records and saturation | Tape Sim, Vinyl Sim, RIAA Phono EQ, Console Saturation, Preamp, Drive, Amp, Lo-Fi, Analogizer |
+| Dynamics | Compressor Gate, Multiband Compressor, Limiter, VCA Compressor, Opto Compressor, FET Compressor, Tube Comp, Diode Compressor, Smooth Compressor, Upward Downward Compressor, Transient Shaper, Sibilance Reducer, Auto Level |
+| EQ and tone | Parametric EQ, Graphic EQ, Proportional EQ, Console EQ, Inductor EQ, Passive EQ, Filter, EQ Match, String Resonator |
+| Time and modulation | Delay, ADT Sim, Flanger, Phaser, Tremolo Vibrato Pan, Chorus, Frequency Shifter, Moving Sound Source, Pitch Shifter, Pitch Correction, Vocoder, EnvelopeFX, Rotary Speaker, Vibe, Octaver, Swell, Slicer |
+| Reverb | Reverb, Shimmer |
+| Harmonics and sound colour | Preamp, Analogizer, Exciter, Parallel Harmonics, Bass Harmonics, Loudness Waveshaper, Single Knob FX |
+| Tape, records and saturation | Tape Sim, Vinyl Sim, RIAA Phono EQ, Console Saturation, Drive, Amp, Lo-Fi, Feedback |
+| Guitar and bass rig with neural models and impulse responses | Neural Amp, Rig Chain, Impulse Response Loader |
+| MIDI and synthesis | Audio to MIDI (guitar or bass to MIDI notes), Synth (instrument) |
 | Stereo and metering | Stereo Width, Pseudo Stereo, Stereo Router, Mid Side Balance, Phase Align, Headphones Speaker Sim, Spectrum Analyzer, Loudness Meter, Tuner, Sound Generator |
 | Restoration | Click Reducer, Clipping Repair, Hum Reducer, Broadband Noise Reducer, Noise Profile Reduction, Feedback Suppressor, Breath Reducer, Plosive Reducer, Reverb Reducer, Resonance Suppressor |
 
@@ -184,9 +187,9 @@ Copyright (C) 2026 Luigi De Paola
 
 OfficinaFX is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License v3.0 (GPL-3.0).
 
-It is built on JUCE 7, which is available under the GPLv3. The notices of the libraries included in the compiled plugins are in `THIRD_PARTY_NOTICES.txt`. VST is a registered trademark of Steinberg Media Technologies GmbH. Any other product or company name that may appear is a trademark of its owner and is used only to describe compatibility; OfficinaFX is not affiliated with or endorsed by any of them.
+It is built on JUCE 7, which is available under the GPLv3. Neural Amp and Rig Chain also use NeuralAmpModelerCore (MIT), nlohmann/json (MIT) and Eigen (MPL-2.0), downloaded when the project is built, to play `.nam` models. No model and no impulse response is distributed with OfficinaFX, which is not affiliated with the Neural Amp Modeler project. The notices of the libraries included in the compiled plugins are in `THIRD_PARTY_NOTICES.txt`. VST is a registered trademark of Steinberg Media Technologies GmbH. Any other product or company name that may appear is a trademark of its owner and is used only to describe compatibility; OfficinaFX is not affiliated with or endorsed by any of them.
 
 ## Originality
 
-All source code, graphics and presets in this repository were written from scratch for this project, using public DSP techniques (for example the RBJ "Audio EQ Cookbook" filters and a log-domain feed-forward compressor). The repository contains no third-party proprietary code or assets; the only dependency is JUCE, fetched at configure time.
+All source code, graphics and presets in this repository were written from scratch for this project, using public DSP techniques (for example the RBJ "Audio EQ Cookbook" filters and a log-domain feed-forward compressor). The repository contains no third-party proprietary code or assets; the libraries it depends on are fetched at configure time and listed in `THIRD_PARTY_NOTICES.txt`.
 

@@ -94,6 +94,11 @@ DelayEditor::DelayEditor (DelayProcessor& p)
     knob (-1, ids::feedback, "k.feedback", 94, 116);
     knob (-1, ids::mix, "k.mix", 172, 116);
     knob (-1, ids::outGain, "k.output", 250, 116);
+    {
+        auto t = std::make_unique<OfxToggle> (st, ids::reverse, "t.reverse", kAccent);
+        reverseToggle = t.get();
+        addTo (-1, std::move (t), 16, 214, 150, 20);
+    }
 
     // ---- tone and motion
     choice (-1, ids::character, "c.character", 354, 72, 104);
@@ -225,6 +230,8 @@ void DelayEditor::refreshFromMeters()
     duckMeter.setValue (0, juce::jmax (0.0f, m.take (kMeterDuck)) * 24.0f);
 
     const int engine = (int) proc.getState().getRawParameterValue (ids::engine)->load();
+    reverseToggle->setEnabled (engine <= kPingPong);
+    reverseToggle->setAlpha (engine <= kPingPong ? 1.0f : 0.35f);
     const int page = engine <= kPingPong ? 0 : engine == kMultiTap ? 1 : 2;
     if (page != currentPage)
         showPage (page);

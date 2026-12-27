@@ -49,6 +49,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<juce::Component*> pages[3];
     int currentPage = -1;
+    juce::Component* reverseToggle = nullptr;
     std::vector<double> tapHistory;
 };
 } // namespace ofx::delay

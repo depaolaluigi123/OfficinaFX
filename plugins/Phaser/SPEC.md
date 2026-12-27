@@ -2,7 +2,7 @@
 
 # Officina Phaser (`Opha`, Fx|Modulation)
 
-A phaser made of 2..24 second-order allpass stages, mixed with the dry signal so that every stage makes one notch,
+A phaser made of 2..8 classic first-order allpass stages or of 2..24 second-order ones (see Structure), the latter mixed with the dry signal so that every stage makes one notch,
 with a feedback network (delay, diffusion, filters). Stereo, with the suite-wide `mono` and `bypass` parameters.
 Original DSP from public techniques.
 
@@ -11,6 +11,8 @@ Original DSP from public techniques.
 | ID | Range | Default | Notes |
 |---|---|---|---|
 | `notches` | 2 .. 24 | 6 | number of allpass stages = number of notches |
+| `structure` | Stages, Notches | Stages (new instance) | Stages: `stages` first-order allpasses; Notches: `notches` second-order ones |
+| `stages` | 2, 4, 6, 8 | 4 | used with Stages: N stages give N/2 notches, as the classic pedals count them |
 | `minFreq`, `maxFreq` | 20 Hz .. 10 kHz, 100 Hz .. 20 kHz | 200 Hz, 4 kHz | sweep range (maxFreq is kept at least 1.5 x minFreq) |
 | `rate` / `sync` | 0.01 .. 20 Hz / Off + 1/64 .. 8 bars | 0.4 Hz / Off | host tempo, fallback 120 BPM |
 | `waveform` | Sine, Triangle, Saw up, Saw down, Square, Smooth random | Sine | |
@@ -52,3 +54,14 @@ range and (up to 6 stages) near the nominal centres, for 2 .. 24 stages; Wet onl
 with every waveform stays bounded; feedback delay and pre-delay move the echo / signal by the set time; pause
 freezes the sweep; sync period at 120 and 75 BPM from a mock playhead; stereo phase; feedback polarity and low cut;
 ids; presets; shared checks.
+
+## Structure: stages or notches
+
+The editor's switch shows only the control of the chosen side. With Notches the engine is the one described above,
+bit for bit. With Stages the chain is 2..8 first-order allpasses with one common corner that sweeps from `minFreq` to
+`maxFreq` (geometrically, by `depth`); notches sit where the summed phase `-2 N atan(f / fc)` (frequency warped) is an
+odd multiple of 180 degrees. Feedback network, stereo, pre delay, wet mode and mix work in both; a change of structure
+or of the number of stages is cross faded over 20 ms. States and user presets saved without `structure` load as Notches
+(declared default); a new instance and the Default preset are Stages, 4. The other factory presets stay on Notches.
+
+Structure tests: 1/2/3/4 notches for 2/4/6/8 stages, stability at +-99 % feedback, old states and presets, no clicks.

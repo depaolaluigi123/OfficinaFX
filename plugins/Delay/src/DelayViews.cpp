@@ -74,6 +74,7 @@ void EchoView::paint (juce::Graphics& g)
     g.setColour (textDim);
     g.fillRect (juce::Rectangle<float> (r.getX() - 1.0f, r.getY(), 3.0f, r.getHeight()));
 
+    const bool backwards = readParam (apvts, ids::reverse) > 0.5;
     for (auto& e : echoes)
     {
         if (e.pos > rangeClamped)
@@ -81,7 +82,15 @@ void EchoView::paint (juce::Graphics& g)
         const float x = r.getX() + (float) (e.pos / rangeClamped) * r.getWidth();
         const float h = (float) e.level * r.getHeight();
         g.setColour ((e.channel == 0 ? kAccent : kSecond).withAlpha (0.9f));
-        g.fillRoundedRectangle (x - 2.0f, r.getBottom() - h, 4.0f, h, 1.5f);
+        if (backwards) // a repeat played backwards swells up to its end
+        {
+            const float w = (float) (0.8 * std::min (t, tr) / rangeClamped) * r.getWidth();
+            juce::Path wedge;
+            wedge.addTriangle (x - w, r.getBottom(), x + 2.0f, r.getBottom() - h, x + 2.0f, r.getBottom());
+            g.fillPath (wedge);
+        }
+        else
+            g.fillRoundedRectangle (x - 2.0f, r.getBottom() - h, 4.0f, h, 1.5f);
     }
 }
 

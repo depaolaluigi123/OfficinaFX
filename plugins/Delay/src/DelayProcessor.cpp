@@ -45,6 +45,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DelayProcessor::createLayout
                            parseMilliseconds));
     layout.add (makeFloat (i::offset, "Offset", logRange (0.25f, 4.0f), 1.0f, {}, 2, util::unitText (2, "x")));
     layout.add (makeBool (i::snap, "Snap", false));
+    layout.add (makeBool (i::reverse, "Reverse", false));
 
     const juce::StringArray filters { "Off", "LP", "HP", "BP" };
     static const float defaultTimes[kNumTaps] = { 125.0f, 250.0f, 375.0f, 500.0f, 625.0f, 750.0f };
@@ -125,6 +126,7 @@ DelayProcessor::DelayProcessor()
     duckReleaseP = get (i::duckRelease);
     offsetP = get (i::offset);
     snapP = get (i::snap);
+    reverseP = get (i::reverse);
     split1P = get (i::split1);
     split2P = get (i::split2);
     fbSourceP = get (i::fbSource);
@@ -177,6 +179,7 @@ Params DelayProcessor::readParams() const noexcept
     p.duckReleaseMs = duckReleaseP->load();
     p.offset = offsetP->load();
     p.snap = snapP->load() > 0.5f;
+    p.reverse = reverseP->load() > 0.5f;
     p.fbSource = (int) fbSourceP->load();
     p.split1 = split1P->load();
     p.split2 = split2P->load();

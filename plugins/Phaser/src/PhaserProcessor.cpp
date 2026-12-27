@@ -50,6 +50,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout PhaserProcessor::createLayou
     layout.add (makeFloat (i::mix, "Mix", linearRange (0.0f, 100.0f, 0.1f), 50.0f, {}, 0, util::unitText (0, "%")));
     layout.add (makeFloat (i::gain, "Gain", linearRange (-24.0f, 12.0f, 0.1f), 0.0f, {}, 1, util::unitText (1, "dB")));
     layout.add (makeBool (i::pause, "Pause", false));
+    // Declared as the notch network, so that a session or user preset saved without it keeps its sound; the
+    // constructor selects the stages for a new instance.
+    layout.add (makeChoice (i::structure, "Structure", { "Stages", "Notches" }, kByNotches));
+    layout.add (makeChoice (i::stages, "Stages", { "2", "4", "6", "8" }, 1));
     return layout;
 }
 
@@ -82,6 +86,9 @@ PhaserProcessor::PhaserProcessor()
     gainP = get (i::gain);
     pauseP = get (i::pause);
     monoP = get (i::mono);
+    structureP = get (i::structure);
+    stagesP = get (i::stages);
+    apvts.getParameter (i::structure)->setValueNotifyingHost (0.0f);
 }
 
 juce::AudioProcessorEditor* PhaserProcessor::createEditor()
@@ -102,6 +109,8 @@ void PhaserProcessor::onHostReset() noexcept
 Params PhaserProcessor::readParams() const noexcept
 {
     Params p;
+    p.classic = (int) std::lround (structureP->load()) == kByStages;
+    p.stages = 2 + 2 * std::clamp ((int) std::lround (stagesP->load()), 0, 3);
     p.notches = std::clamp ((int) std::lround (notchesP->load()), 2, Engine::kMaxNotches);
     p.minFreq = minP->load();
     p.maxFreq = std::max ((double) maxP->load(), p.minFreq * 1.5); // the range is never empty

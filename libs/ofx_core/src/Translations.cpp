@@ -81,6 +81,10 @@ namespace
         { "gui.browse", "Browse...", "Sfoglia..." },
         { "gui.noFile", "No file loaded", "Nessun file caricato" },
         { "gui.chooseFile", "Choose an audio file", "Scegli un file audio" },
+        { "gui.chooseAnyFile", "Choose a file", "Scegli un file" },
+        { "gui.fileUnsupported", "File type not supported", "Tipo di file non supportato" },
+        { "gui.fileMissing", "File not found", "File non trovato" },
+        { "gui.fileInvalid", "Cannot load this file", "Impossibile caricare il file" },
         { "gui.reduction", "GR", "GR" },
     };
 } // namespace

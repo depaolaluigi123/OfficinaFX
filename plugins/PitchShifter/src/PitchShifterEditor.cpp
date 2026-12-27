@@ -7,7 +7,7 @@ namespace ofx::pitchshifter
 using namespace gui::theme;
 
 PitchShifterEditor::PitchShifterEditor (PitchShifterProcessor& p)
-    : OfxEditorBase (p, 1000, 500), proc (p), header (p.getState(), p.getPresets(), "Pitch Shifter", copper)
+    : OfxEditorBase (p, 1000, 568), proc (p), header (p.getState(), p.getPresets(), "Pitch Shifter", copper)
 {
     auto& st = p.getState();
     content.addAndMakeVisible (header);
@@ -66,23 +66,47 @@ PitchShifterEditor::PitchShifterEditor (PitchShifterProcessor& p)
     knob (ids::outGain, "k.outGain", 826, 70, nullptr);
     toggle (ids::link, "t.link", 896, 100, 92, &harmonyGroup);
 
+    addPanel ("panel.scale", 8, 176, 984, 60);
+    toggle (ids::followScale, "t.followScale", 110, 196, 170, nullptr);
+    auto menu = [&] (const char* id, int x, int w, const char* key)
+    {
+        choices.push_back (std::make_unique<gui::OfxChoice> (st, id, key));
+        content.addAndMakeVisible (*choices.back());
+        choices.back()->setBounds (x, 184, w, 44);
+        scaleCtrls.push_back (choices.back().get());
+    };
+    menu (ids::scaleKey, 292, 90, "c.scaleKey");
+    menu (ids::scaleType, 394, 190, "c.scaleType");
+    hintLabel.setFont (juce::Font (12.0f));
+    hintLabel.setColour (juce::Label::textColourId, textDim);
+    content.addAndMakeVisible (hintLabel);
+    hintLabel.setBounds (600, 196, 386, 28);
+    scaleCtrls.push_back (&hintLabel);
+
     // direct + six voices
-    addPanel ("panel.direct", 8, 176, 134, 316);
-    toggle (ids::direct, "t.direct", 16, 202, 118, &harmonyGroup);
-    knob (ids::directLevel, "k.level", 16, 230, &harmonyGroup);
-    knob (ids::directPan, "k.pan", 80, 230, &harmonyGroup);
-    knob (ids::directDelay, "k.delay", 16, 318, &harmonyGroup);
+    constexpr int top = 244, dy = top - 176;
+    addPanel ("panel.direct", 8, top, 134, 316);
+    toggle (ids::direct, "t.direct", 16, 202 + dy, 118, &harmonyGroup);
+    knob (ids::directLevel, "k.level", 16, 230 + dy, &harmonyGroup);
+    knob (ids::directPan, "k.pan", 80, 230 + dy, &harmonyGroup);
+    knob (ids::directDelay, "k.delay", 16, 318 + dy, &harmonyGroup);
     for (int k = 1; k <= ids::kVoices; ++k)
     {
         const int x = 8 + k * 138;
-        addPanel (("panel.v" + juce::String (k)).toRawUTF8(), x, 176, 134, 316);
-        toggle (ids::voice (ids::vOn, k), "t.on", x + 8, 202, 118, &harmonyGroup);
-        knob (ids::voice (ids::vPitch, k), "k.pitch", x + 8, 230, &harmonyGroup);
-        knob (ids::voice (ids::vCents, k), "k.cents", x + 68, 230, &harmonyGroup);
-        knob (ids::voice (ids::vLevel, k), "k.level", x + 8, 318, &harmonyGroup);
-        knob (ids::voice (ids::vPan, k), "k.pan", x + 68, 318, &harmonyGroup);
-        knob (ids::voice (ids::vDelay, k), "k.delay", x + 8, 406, &harmonyGroup);
-        knob (ids::voice (ids::vFormant, k), "k.formant", x + 68, 406, &harmonyGroup);
+        addPanel (("panel.v" + juce::String (k)).toRawUTF8(), x, top, 134, 316);
+        toggle (ids::voice (ids::vOn, k), "t.on", x + 8, 202 + dy, 66, &harmonyGroup);
+        auto& shown = voiceInterval[(size_t) k - 1];
+        shown.setJustificationType (juce::Justification::centredRight);
+        shown.setFont (juce::Font (13.0f, juce::Font::bold));
+        shown.setColour (juce::Label::textColourId, copper);
+        content.addAndMakeVisible (shown);
+        shown.setBounds (x + 72, 202 + dy, 60, 24);
+        knob (ids::voice (ids::vPitch, k), "k.pitch", x + 8, 230 + dy, &harmonyGroup);
+        knob (ids::voice (ids::vCents, k), "k.cents", x + 68, 230 + dy, &harmonyGroup);
+        knob (ids::voice (ids::vLevel, k), "k.level", x + 8, 318 + dy, &harmonyGroup);
+        knob (ids::voice (ids::vPan, k), "k.pan", x + 68, 318 + dy, &harmonyGroup);
+        knob (ids::voice (ids::vDelay, k), "k.delay", x + 8, 406 + dy, &harmonyGroup);
+        knob (ids::voice (ids::vFormant, k), "k.formant", x + 68, 406 + dy, &harmonyGroup);
         voiceFormantCtrls.push_back (knobs.back().get());
     }
     finishSetup();
@@ -135,12 +159,31 @@ void PitchShifterEditor::timerCallback()
         shownQuality = quality;
         setGroupEnabled (shiftGroup, mode == kShift);
         setGroupEnabled (harmonyGroup, mode == kHarmony);
+        for (auto& l : voiceInterval)
+            l.setAlpha (mode == kHarmony ? 1.0f : 0.35f);
         // formant processing exists in High quality only
         setGroupEnabled (formantCtrls, quality != kLowLatency);
         if (quality == kLowLatency)
             setGroupEnabled (voiceFormantCtrls, false);
     }
-    intervalLabel.setText (intervalText ((int) std::lround (st.getRawParameterValue (ids::semitones)->load()),
+    const bool follow = st.getRawParameterValue (ids::followScale)->load() > 0.5f;
+    if ((int) follow != shownFollow)
+    {
+        shownFollow = follow;
+        setGroupEnabled (scaleCtrls, follow);
+    }
+    // with the scale followed the processor tells what is sounding; otherwise it is the knob
+    auto semis = [&] (const char* id, int slot)
+    {
+        return follow ? proc.getSoundingInterval (slot) : (int) std::lround (st.getRawParameterValue (id)->load());
+    };
+    for (int k = 1; k <= ids::kVoices; ++k)
+    {
+        const int v = semis (ids::voice (ids::vPitch, k), k);
+        voiceInterval[(size_t) k - 1].setText ((v > 0 ? "+" : "") + juce::String (v) + " st", juce::dontSendNotification);
+    }
+    hintLabel.setText (ofx::tr ("l.scaleHint"), juce::dontSendNotification);
+    intervalLabel.setText (intervalText (semis (ids::semitones, 0),
                                          (int) std::lround (st.getRawParameterValue (ids::cents)->load())),
                            juce::dontSendNotification);
 }

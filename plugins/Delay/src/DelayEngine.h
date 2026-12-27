@@ -52,6 +52,7 @@ struct Params
     double modRate = 0.5, modDepthMs = 0.0;
     double width = 1.0; ///< 0 .. 2
     bool phaseL = false, phaseR = false, freeze = false;
+    bool reverse = false;     ///< repeats played backwards (single and ping-pong)
     double duck = 0.0;        ///< 0 .. 1
     double duckReleaseMs = 300.0;
     double offset = 1.0;      ///< right/left time ratio (ping-pong)
@@ -184,6 +185,68 @@ struct LoopState
     }
 };
 
+/** Plays the last stretch of a delay line backwards: two grains half a stretch apart with sin^2 windows, which
+    add up to one. A new length starts a second pair that takes over from the first, so it never jumps. */
+class ReverseReader
+{
+public:
+    void prepare (double sampleRate) noexcept
+    {
+        fadeStep = 1.0 / (0.030 * sampleRate);
+        reset();
+    }
+    void reset() noexcept
+    {
+        bank = {};
+        fade = -1.0;
+    }
+    /** `length` in samples; `mod` is added to the read position. */
+    double process (const dsp::FractionalDelay& line, double length, double mod) noexcept
+    {
+        if (bank[0].length <= 0.0)
+            bank[0] = { length, 0.0 };
+        else if (fade < 0.0 && std::abs (length - bank[0].length) > 0.5)
+        {
+            bank[1] = { length, 0.0 };
+            fade = 0.0;
+        }
+        double y = bank[0].read (line, mod);
+        if (fade >= 0.0)
+        {
+            fade += fadeStep;
+            y += std::min (fade, 1.0) * (bank[1].read (line, mod) - y);
+            if (fade >= 1.0)
+            {
+                bank[0] = bank[1];
+                fade = -1.0;
+            }
+        }
+        return y;
+    }
+
+private:
+    struct Bank
+    {
+        double length = 0.0, age = 0.0;
+        double read (const dsp::FractionalDelay& line, double mod) noexcept
+        {
+            const double s = std::sin (dsp::kPi * age / length);
+            double other = age + 0.5 * length;
+            if (other >= length)
+                other -= length;
+            const double w = s * s;
+            const double y = w * line.read (std::max (2.0, 2.0 * age + 1.0 + mod))
+                             + (1.0 - w) * line.read (std::max (2.0, 2.0 * other + 1.0 + mod));
+            age += 1.0;
+            if (age >= length)
+                age -= length;
+            return y;
+        }
+    };
+    std::array<Bank, 2> bank {};
+    double fade = -1.0, fadeStep = 0.001;
+};
+
 class Engine
 {
 public:
@@ -217,11 +280,13 @@ private:
     struct StereoChan
     {
         dsp::FractionalDelay line;
+        ReverseReader backwards;
         LoopState loop;
         double delaySm = 0.0, wowPhase = 0.0, flutterPhase = 0.0;
     };
     std::array<StereoChan, 2> chan;
     double modPhase = 0.0;
+    double reverseMix = 0.0, reverseStep = 0.001; ///< 0 = forwards, 1 = backwards (cross faded)
     std::array<double, 2> latchedDelay { 0.0, 0.0 };
 
     // Multi-tap

@@ -28,6 +28,7 @@ Comuni a tutti i motori:
 | `duck`, `duckRelease` | 0 .. 100 %, 20 ms .. 2 s | 0, 300 ms | |
 | `offset` (ping-pong) | 0,25 .. 4 x | 1 | tempo R / tempo L |
 | `snap` | bool | off | aggancia i tempi dei tap alla griglia di 1/16 |
+| `reverse` (singolo, ping-pong) | bool | spento | ripetizioni riprodotte al contrario; attenuato negli altri motori |
 
 Multi-tap, tap k = 1..6: `tapOnK`, `tapTimeK`, `tapSyncK`, `tapGainK`, `tapPanK`, `tapFilterK` (Off, LP, HP, BP),
 `tapFreqK`. Tap di feedback: `fbTapTime`, `fbTapSync`, `fbTapGain`, `fbTapPan`, `fbTapFilter`, `fbTapFreq` e
@@ -61,3 +62,17 @@ Prima ripetizione a `time` (+-1 campione) senza sync e con sync da playhead simu
 per 60 s di rumore; posizioni, pan e guadagno dei tap; snap e tap di feedback; mix 0 è un null; ping-pong, freeze,
 duck, multiband, caratteri e filtri, modulazione, id dei parametri, tap tempo, preset; controlli condivisi di fuzz,
 salvataggio dello stato, mono, bypass, latenza, traduzioni, testo dei parametri ed editor.
+
+## Al contrario
+
+In Singolo e Ping-pong la linea di ritardo è letta all'indietro da due grani sfasati di mezza lunghezza sotto finestre
+sin^2 (la somma fa uno); la lunghezza è il tempo di ritardo o la divisione sincronizzata (il tempo destro del ping-pong
+usa `offset`), quindi un suono torna specchiato dopo 0 .. 2 lunghezze, in media una. Feedback, filtri, carattere,
+modulazione, ampiezza e ducking agiscono come sempre; in retroazione va il segnale rovesciato, perciò le ripetizioni
+successive alternano la direzione. Il cambio di lunghezza o dello switch è in dissolvenza di 30 ms (la lunghezza al
+contrario non scivola). Congela con al contrario: il loop continua a ricircolare in avanti, intatto, e l'uscita lo
+riproduce all'indietro una volta per periodo. Con `reverse` spento l'uscita è identica alla versione precedente. Le linee
+di ritardo sono lunghe il doppio di prima. Non è stato aggiunto alcun preset di fabbrica.
+
+Test di Al contrario: un chirp torna specchiato al tempo impostato e sincronizzato (rispetto alla definizione a due
+grani), una rampa torna discendente, feedback limitato, congela, cambio senza click, altri motori invariati.

@@ -203,14 +203,25 @@ void OfxProcessor::processInternal (juce::AudioBuffer<float>& buffer, bool bypas
 
 void OfxProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    const bool bypassed = bypassValue->load() > 0.5f;
     processMidi (midi);
-    processInternal (buffer, bypassValue->load() > 0.5f);
+    processInternal (buffer, bypassed);
+    finishMidi (midi, buffer.getNumSamples(), bypassed);
 }
 
 void OfxProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     processMidi (midi);
     processInternal (buffer, true);
+    finishMidi (midi, buffer.getNumSamples(), true);
+}
+
+void OfxProcessor::finishMidi (juce::MidiBuffer& midi, int numSamples, bool bypassed) noexcept
+{
+    if (! producesMidi())
+        return;
+    midi.clear();
+    writeMidi (midi, numSamples, bypassed);
 }
 
 void OfxProcessor::getStateInformation (juce::MemoryBlock& destData)

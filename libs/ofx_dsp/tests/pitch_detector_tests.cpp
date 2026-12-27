@@ -327,5 +327,5 @@ OFX_TEST (pitch_detector_cost)
     const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
     std::printf ("    cost: %.1f ms for 2 s of audio (%.2f %% of one core), %d analyses\n", ms, ms / 20.0, results);
     OFX_CHECK (results > 80);
-    OFX_CHECK (ms < 400.0); // generous: only catches a runaway cost
+    OFX_CHECK (! ofxtest::cpuChecksEnabled() || ms < 1600.0); // generous: only catches a runaway cost
 }

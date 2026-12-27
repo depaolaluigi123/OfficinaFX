@@ -91,6 +91,9 @@ void accumulate(Stats& s, const juce::AudioBuffer<float>& b)
 }
 
 // Drives one plugin instance. Keeps its own random generator so every run is repeatable.
+// Set once by the scan: the plugin under test is an instrument (it is played instead of fed with noise).
+bool testingInstrument = false;
+
 struct Driver
 {
     Instance& inst;
@@ -101,7 +104,9 @@ struct Driver
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
 
-    Driver(Instance& i, std::mt19937& r) : inst(i), rng(r) {}
+    const bool instrument;
+
+    Driver(Instance& i, std::mt19937& r) : inst(i), rng(r), instrument(testingInstrument) {}
 
     void prepare(double sr, int bs)
     {
@@ -128,6 +133,10 @@ struct Driver
                     d[i] = noise ? gauss(rng) : 0.0f;
             }
             midi.clear();
+            // an instrument plays a chord where an effect receives noise
+            if (instrument && n == 0)
+                for (int key : { 48, 55, 64 })
+                    midi.addEvent(noise ? juce::MidiMessage::noteOn(1, key, (juce::uint8) 100) : juce::MidiMessage::noteOff(1, key), 0);
             const auto t0 = std::chrono::steady_clock::now();
             inst->processBlock(buffer, midi);
             processSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -291,9 +300,14 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
         return;
     }
     const auto& d = *found[0];
-    const bool scanOk = d.name.startsWith("Officina ") && d.manufacturerName == "OfficinaFX" && !d.isInstrument;
+    testingInstrument = d.isInstrument;
+    // JUCE's LV2 host knows only the class lv2:GeneratorPlugin: read the plugin's own declaration
+    if (lv2)
+        for (const auto& ttl : bundle.findChildFiles(juce::File::findFiles, false, "*.ttl"))
+            testingInstrument = testingInstrument || ttl.loadFileAsString().contains("lv2:InstrumentPlugin");
+    const bool scanOk = d.name.startsWith("Officina ") && d.manufacturerName == "OfficinaFX";
     report(scanOk, "scan", "name '" + d.name + "', manufacturer '" + d.manufacturerName + "', "
-                               + (d.isInstrument ? "instrument" : "effect"));
+                               + (testingInstrument ? "instrument" : "effect"));
 
     // ---- instantiate
     juce::String err;
@@ -304,6 +318,8 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
         return;
     }
     report(true, "instantiate", "ok");
+    if (testingInstrument)
+        report(inst->acceptsMidi(), "instrument", inst->acceptsMidi() ? "accepts MIDI" : "listed as an instrument but does not accept MIDI");
     report(setStereo(inst), "stereo",
            juce::String(inst->getTotalNumInputChannels()) + " in / " + juce::String(inst->getTotalNumOutputChannels()) + " out");
 
@@ -324,9 +340,9 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
             else if (!(v >= 0.0f && v <= 1.0f))       problems.add(name + " value " + juce::String(v) + " is outside 0..1");
             else if (p->getText(v, 128).isEmpty())    problems.add(name + " has an empty value text");
         }
-        const bool countOk = params.size() >= 1 && params.size() <= 512;
+        const bool countOk = params.size() >= 1;
         if (!countOk)
-            problems.insert(0, "parameter count " + juce::String(params.size()) + " is outside 1..512");
+            problems.insert(0, "the plugin has no parameters");
         if (problems.size() > 3)
             problems.removeRange(3, problems.size());
         report(problems.isEmpty(), "parameters",

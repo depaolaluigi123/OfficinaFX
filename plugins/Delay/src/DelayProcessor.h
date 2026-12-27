@@ -43,7 +43,7 @@ private:
     Params params;
     std::atomic<float> *engineP, *timeP, *syncP, *feedbackP, *mixP, *outGainP, *hiPassP, *loPassP, *characterP,
         *modRateP, *modDepthP, *widthP, *phaseLP, *phaseRP, *freezeP, *duckP, *duckReleaseP, *offsetP, *snapP,
-        *split1P, *split2P, *fbSourceP, *monoP;
+        *split1P, *split2P, *fbSourceP, *monoP, *reverseP;
     RawTap taps[kNumTaps + 1] {}; // the last one is the feedback tap
     RawBand bands[kNumBands] {};
     core::PresetManager presets;

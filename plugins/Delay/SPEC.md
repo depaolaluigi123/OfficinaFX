@@ -28,6 +28,7 @@ Common (all engines):
 | `duck`, `duckRelease` | 0 .. 100 %, 20 ms .. 2 s | 0, 300 ms | |
 | `offset` (ping-pong) | 0.25 .. 4 x | 1 | R time / L time |
 | `snap` | bool | off | snaps tap times to the 1/16 note grid |
+| `reverse` (single, ping-pong) | bool | off | repeats played backwards; dimmed in the other engines |
 
 Multi-tap, tap k = 1..6: `tapOnK`, `tapTimeK`, `tapSyncK`, `tapGainK`, `tapPanK`, `tapFilterK` (Off, LP, HP,
 BP), `tapFreqK`. Feedback tap: `fbTapTime`, `fbTapSync`, `fbTapGain`, `fbTapPan`, `fbTapFilter`, `fbTapFreq`,
@@ -60,3 +61,16 @@ First repeat at `time` (+-1 sample) unsynced and synced from a mock playhead; fe
 60 s of noise; multi-tap positions, pan and gain; snap and feedback tap; mix 0 is a null; ping-pong, freeze, duck,
 multiband, characters and filters, modulation, parameter ids, tap tempo, presets; shared fuzz / state round trip /
 mono / bypass / latency / translations / parameter text / editor checks.
+
+## Reverse
+
+In Single and Ping-pong the delay line is read backwards by two grains half a length apart under sin^2 windows (they add
+up to one); the length is the delay time or the synced division (R time in ping-pong uses `offset`), so a sound comes back
+mirrored 0 .. 2 lengths later, one length on average. Feedback, filters, character, modulation, width and ducking act as
+usual; the fed back signal is the reversed one, so successive repeats alternate direction. A change of length or of the
+switch is cross faded over 30 ms (the engine does not glide the reverse length). Freeze with reverse: the loop keeps
+recirculating forwards, untouched, and the output plays it backwards once per period. With `reverse` off the output is
+identical to the previous version. The delay lines are twice as long as before. No factory preset was added.
+
+Reverse tests: a chirp comes back mirrored at the set and the synced time (against the two-grain definition), a ramp
+comes back falling, feedback bounded, freeze, click free switching, the other engines unaffected.
