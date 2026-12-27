@@ -481,6 +481,67 @@ void runChecks(const juce::File& bundle, bool withEditor, unsigned seed)
         report(why.isEmpty(), "state", why.isEmpty() ? "saved " + juce::String((int) state.getSize()) + " bytes, parameters restored" : why);
     }
 
+    // ---- presets (LV2 only): the factory presets are listed in the manifest as pset:Preset, the
+    // host loads them by name (the host's order follows the manifest URIs, not the plugin's), every
+    // preset sets the parameters the plugin reports and "Default" brings back the default values.
+    if (lv2)
+    {
+        juce::String why;
+        int n = 0;
+        Instance p = create(fmt, d, 44100.0, 512, err);
+        if (p == nullptr)
+            why = "cannot create an instance: " + err;
+        else
+        {
+            setStereo(p);
+            Driver dr(p, rng);
+            dr.prepare(44100.0, 512);
+            // Parameter changes the plugin makes reach the host on the next run(), then the message thread.
+            auto load = [&](int k) { p->setCurrentProgram(k); dr.run(4, false); settle(); };
+            auto differs = [](const std::vector<float>& a, const std::vector<float>& b) {
+                for (size_t i = 0; i < a.size() && i < b.size(); ++i)
+                    if (std::abs(a[i] - b[i]) > 0.002f)
+                        return true;
+                return a.size() != b.size();
+            };
+            dr.run(4, false);
+            settle();
+            const auto defaults = readParameters(p);
+            n = p->getNumPrograms();
+            juce::StringArray names;
+            int changing = 0, defaultIndex = -1;
+            if (n == 0)
+                why = "no presets in the manifest";
+            for (int k = 0; k < n && why.isEmpty(); ++k)
+            {
+                const juce::String name = p->getProgramName(k);
+                if (name.isEmpty())
+                    why = "preset " + juce::String(k) + " has an empty name";
+                else if (names.contains(name))
+                    why = "two presets are named '" + name + "'";
+                names.add(name);
+                if (name == "Default")
+                    defaultIndex = k;
+                load(k);
+                if (differs(readParameters(p), defaults))
+                    ++changing;
+            }
+            if (why.isEmpty() && n > 1 && changing == 0)
+                why = juce::String(n) + " presets, but none changes a parameter";
+            if (why.isEmpty() && defaultIndex >= 0)
+            {
+                load(defaultIndex);
+                const auto after = readParameters(p);
+                for (size_t i = 0; i < after.size() && i < defaults.size() && why.isEmpty(); ++i)
+                    if (std::abs(after[i] - defaults[i]) > 0.002f)
+                        why = "'Default' leaves " + p->getParameters()[(int) i]->getName(64) + " at "
+                              + juce::String(after[i], 4) + " instead of " + juce::String(defaults[i], 4);
+            }
+            p->releaseResources();
+        }
+        report(why.isEmpty(), "presets", why.isEmpty() ? juce::String(n) + " presets, each one loaded" : why);
+    }
+
     // ---- release and prepare again
     {
         Driver dr(inst, rng);

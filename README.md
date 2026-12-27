@@ -188,7 +188,7 @@ You can also use CMake directly; see the "Build" section of `docs/ARCHITECTURE.m
 
 ## Testing
 
-Three kinds of test run for every plugin, all registered in CTest: the unit tests (`<Name>_44100`, `<Name>_96000`, label `unit`), a VST3 check (`<Name>_vst3`, label `vst3`) and an LV2 check (`<Name>_lv2`, label `lv2`). The checks, `scripts/plugin_check`, load the finished `.vst3` or `.lv2` as a host and verify scan data, stereo, parameters, audio at several rates and block sizes (finite, bounded, not silent), random parameter changes, state save/load, re-preparing, create/destroy cycles and the editor. The processing time is printed for information only.
+Three kinds of test run for every plugin, all registered in CTest: the unit tests (`<Name>_44100`, `<Name>_96000`, label `unit`), a VST3 check (`<Name>_vst3`, label `vst3`) and an LV2 check (`<Name>_lv2`, label `lv2`). The checks, `scripts/plugin_check`, load the finished `.vst3` or `.lv2` as a host and verify scan data, stereo, parameters, audio at several rates and block sizes (finite, bounded, not silent), random parameter changes, state save/load, the factory presets in LV2 (listed by the host, each one loaded), re-preparing, create/destroy cycles and the editor. The processing time is printed for information only.
 
 ```
 bash scripts/build.sh --build-only   # compile the plugins and the tests, run nothing
