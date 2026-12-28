@@ -83,27 +83,39 @@ jobs:
           path: dist/${{ matrix.dist }}/*
           if-no-files-found: error
 
+  # One job per package type: xz compresses each package on one thread (see packages.sh).
   packages:
-    name: Linux packages (.deb, .rpm)
+    name: Linux packages (${{ matrix.kind }}, ${{ matrix.arch }})
     needs: linux
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # .deb from the Debian 11 build (glibc 2.31: Debian 11, Ubuntu 20.04 and newer), .rpm from
+        # the Debian 10 one (glibc 2.28: RHEL 8 and newer, every current Fedora and openSUSE).
+        include:
+          - kind: deb
+            arch: amd64
+            build: linux-standard
+          - kind: deb
+            arch: i386
+            build: linux-standard-32bit
+          - kind: rpm
+            arch: amd64
+            build: linux-old_distros
     steps:
       - uses: actions/checkout@v7
-      # .deb from the Debian 11 build (glibc 2.31: Debian 11, Ubuntu 20.04 and newer), .rpm from the
-      # Debian 10 one (glibc 2.28: RHEL 8 and newer, every current Fedora and openSUSE).
       - uses: actions/download-artifact@v8
         with:
-          name: linux-standard
-          path: archives/deb-amd64
-      - uses: actions/download-artifact@v8
-        with:
-          name: linux-standard-32bit
-          path: archives/deb-i386
-      - uses: actions/download-artifact@v8
-        with:
-          name: linux-old_distros
-          path: archives/rpm-amd64
+          name: ${{ matrix.build }}
+          path: archives
+      - name: Install rpmbuild
+        if: matrix.kind == 'rpm'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends rpm
       - name: Install nfpm
+        if: matrix.kind == 'deb'
         env:
           NFPM_VERSION: 2.49.2
           NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
@@ -120,17 +132,14 @@ jobs:
           OFX_RPM_SIGNING_KEY: ${{ startsWith(github.ref, 'refs/tags/') && secrets.PACKAGES_GPG_PRIVATE_KEY || '' }}
           OFX_RPM_SIGNING_PASSPHRASE: ${{ startsWith(github.ref, 'refs/tags/') && secrets.PACKAGES_GPG_PASSPHRASE || '' }}
           OFX_PACKAGE_MAINTAINER: ${{ vars.PACKAGE_MAINTAINER }}
-        run: |
-          for target in deb-amd64 deb-i386 rpm-amd64; do
-            bash scripts/linux/packages.sh "${target%-*}" "${target#*-}" "archives/$target" dist/packages
-          done
+        run: bash scripts/linux/packages.sh ${{ matrix.kind }} ${{ matrix.arch }} archives dist/packages
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-packages
+          name: linux-packages-${{ matrix.kind }}-${{ matrix.arch }}
           path: dist/packages/*
           if-no-files-found: error
-          # About 1.7 GB for every push and pull request: the release and the repositories use it
-          # in the same run, so it does not need to be kept long.
+          # Made for every push and pull request: the release and the repositories use them in the
+          # same run, so they do not need to be kept long.
           retention-days: 3
 
   release:
@@ -182,7 +191,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: linux-packages
+          pattern: linux-packages-*
+          merge-multiple: true
           path: packages
       - name: Install the repository tools
         run: |
