@@ -32,11 +32,13 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
-# ofx_package_version <version>: the version in a form every package format accepts. A tag gives
-# "1.2"; "git describe" after a tag gives "1.2-3-gabc1234", which becomes "1.2.r3.gabc1234" (newer
-# than 1.2 and older than the next tag, also for dpkg and rpm). Other hyphens become underscores.
+# ofx_package_version <version>: the version in a form dpkg and rpm accept and order correctly. A
+# tag gives "1.2"; "git describe" after a tag gives "1.2-3-gabc1234", which becomes "1.2.r3.gabc1234"
+# (newer than 1.2 and older than the next tag). The other hyphens, those of a pre-release tag such
+# as v1.3-beta, become "~": for dpkg and rpm 1.3~beta is older than 1.3, so the final version
+# updates it. "_" is not valid in a Debian version, and 1.3beta would be newer than 1.3.
 ofx_package_version() {
-  sed -e 's/-\([0-9][0-9]*\)-g\([0-9a-f][0-9a-f]*\)$/.r\1.g\2/' -e 's/-/_/g' <<< "$1"
+  sed -e 's/-\([0-9][0-9]*\)-g\([0-9a-f][0-9a-f]*\)$/.r\1.g\2/' -e 's/-/~/g' <<< "$1"
 }
 
 # ofx_min_glibc <folder>: the newest glibc symbol version the plugins in the folder use.
