@@ -1,8 +1,8 @@
 # Builds and tests the plugins for Linux (three variants, 64-bit and 32-bit), macOS (64-bit) and
 # Windows (64-bit and 32-bit) with the same scripts
 # used locally, and turns the Linux builds into .deb and .rpm packages. Pushing a tag also publishes
-# the compressed files and the packages as a GitHub release and, when enabled (see README.md,
-# "Automatic builds and releases"), the APT and DNF repositories on GitHub Pages and the AUR package.
+# the compressed files and the packages as a GitHub release and, when enabled (see the comments of
+# the "repositories" and "aur" jobs), the APT and DNF repositories on GitHub Pages and the AUR package.
 name: Build
 
 on:
