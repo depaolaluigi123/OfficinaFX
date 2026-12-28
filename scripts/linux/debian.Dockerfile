@@ -11,9 +11,7 @@ RUN . /etc/os-release \
  && apt-get install -y -qq --no-install-recommends build-essential binutils git pkg-config \
       libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxext-dev libxinerama-dev \
       libxrandr-dev libxcursor-dev libxcomposite-dev libxrender-dev libgl1-mesa-dev \
-      xvfb xauth fonts-dejavu-core \
+      xvfb xauth fonts-dejavu-core xz-utils \
  && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install -q --disable-pip-version-check --only-binary=:all: --require-hashes -r /tmp/requirements.txt
-COPY install_7z.sh /tmp/install_7z.sh
-RUN sh /tmp/install_7z.sh

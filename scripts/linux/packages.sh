@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turns the Linux archives made by scripts/linux/build.sh (OfficinaFX-linux-*-VST3.7z and -LV2.7z)
+# Turns the Linux archives made by scripts/linux/build.sh (OfficinaFX-linux-*-VST3.tar.xz and -LV2.tar.xz)
 # into system packages, one per format: officinafx-vst3 and officinafx-lv2.
 # Usage: scripts/linux/packages.sh <deb|rpm> <amd64|i386> <folder with the two archives> <output folder>
 #   deb  VST3 in /usr/lib/vst3/OfficinaFX, LV2 in /usr/lib/lv2 (Debian, Ubuntu and derivatives)
@@ -14,7 +14,7 @@
 # "xz -9e", and the .rpm is made by rpmbuild (payload "w9.xzdio") and signed by rpmsign.
 # Both decompress with 65 MiB of memory, like any package compressed with xz -9.
 #
-# Needs 7-Zip, objdump, xz and, for deb, nfpm (https://nfpm.goreleaser.com) and ar (binutils);
+# Needs tar, xz, objdump and, for deb, nfpm (https://nfpm.goreleaser.com) and ar (binutils);
 # for rpm, rpmbuild (Debian/Ubuntu: the rpm package) and, to sign, rpmsign and gpg.
 # Environment variables:
 #   OFX_RPM_SIGNING_KEY         ASCII-armored private OpenPGP key: the RPM packages are signed with it.
@@ -30,8 +30,7 @@ kind="$1" arch="$2" archives="$3" out="$4"
 case "$kind" in deb|rpm) ;; *) ofx_die "unknown package type: $kind (deb or rpm)" ;; esac
 case "$arch" in amd64|i386) ;; *) ofx_die "unknown architecture: $arch (amd64 or i386)" ;; esac
 ofx_require objdump "Install binutils"
-ofx_require xz "Install xz-utils"
-ofx_require_7z
+ofx_require_archivers
 if [ "$kind" = deb ]; then
   ofx_require nfpm "Install it from https://nfpm.goreleaser.com/install/"
   ofx_require ar "Install binutils"
@@ -120,7 +119,7 @@ ofx_package() {
   rm -rf "$src"
   mkdir -p "$src"
   ofx_info "Unpacking $(basename "$archive")"
-  "$SEVENZIP" x -y -bd -o"$src" "$archive" >/dev/null
+  tar -xJf "$archive" -C "$src"
   [ -d "$src/$folder" ] || ofx_die "$(basename "$archive") does not contain the $folder folder"
   src="$src/$folder"
 
@@ -304,10 +303,10 @@ SPEC
   rm -rf "$top"
 }
 
-vst3="$(find "$archives" -maxdepth 1 -name 'OfficinaFX-linux-*-VST3.7z' | head -n 1)"
-lv2="$(find "$archives" -maxdepth 1 -name 'OfficinaFX-linux-*-LV2.7z' | head -n 1)"
-[ -n "$vst3" ] || ofx_die "no OfficinaFX-linux-*-VST3.7z in $archives"
-[ -n "$lv2" ] || ofx_die "no OfficinaFX-linux-*-LV2.7z in $archives"
+vst3="$(find "$archives" -maxdepth 1 -name 'OfficinaFX-linux-*-VST3.tar.xz' | head -n 1)"
+lv2="$(find "$archives" -maxdepth 1 -name 'OfficinaFX-linux-*-LV2.tar.xz' | head -n 1)"
+[ -n "$vst3" ] || ofx_die "no OfficinaFX-linux-*-VST3.tar.xz in $archives"
+[ -n "$lv2" ] || ofx_die "no OfficinaFX-linux-*-LV2.tar.xz in $archives"
 ofx_package vst3 "$vst3" OfficinaFX
 ofx_package lv2 "$lv2" OfficinaFX-LV2
 ls -l "$out"

@@ -1,4 +1,8 @@
 <p align="center">
+  <b>English</b> | <a href="README-it.md">Italiano</a>
+</p>
+
+<p align="center">
   <img src="docs/images/officinafx-icon-256.png" width="128" height="128" alt="OfficinaFX icon">
 </p>
 
@@ -6,10 +10,6 @@
 
 <p align="center">
   <b>OfficinaFX</b> is a free and open-source suite of <b>70 audio effect plugins</b> in <b>VST3</b> and <b>LV2</b> formats for Linux, Windows and macOS: dynamics, EQ, modulation, reverb, saturation, stereo and metering tools, and audio restoration.
-</p>
-
-<p align="center">
-  <b>English</b> | <a href="README-it.md">Italiano</a>
 </p>
 
 Every plugin is stereo, with a Mono switch, presets and a resizable vector GUI. The interface is available in English (default) and Italian; the language is chosen per plugin from the menu in the header bar.
@@ -30,7 +30,7 @@ Each plugin is described in `plugins/<Name>/SPEC.md`.
 
 ## Installing
 
-Extract the `.7z` file for your system (if your system cannot open it, install [7-Zip](https://www.7-zip.org); on Debian/Ubuntu `sudo apt install p7zip-full`, on macOS `brew install sevenzip`). Every system has two archives, one per format: `…-VST3.7z` contains the `OfficinaFX` folder with the VST3 plugins, `…-LV2.7z` the `OfficinaFX-LV2` folder with the LV2 plugins. Download the format your DAW uses, or both.
+Extract the `.tar.xz` file for your system: on Linux and macOS with `tar -xf <file>` (or from the file manager), on Windows 11 (23H2 or newer) from File Explorer (right click, Extract All), on older Windows with [7-Zip](https://www.7-zip.org). Every system has two archives, one per format: `…-VST3.tar.xz` contains the `OfficinaFX` folder with the VST3 plugins, `…-LV2.tar.xz` the `OfficinaFX-LV2` folder with the LV2 plugins. Download the format your DAW uses, or both.
 
 On Linux you can also install the plugins from the package repositories: see [Linux packages](#linux-packages-apt-dnf-aur).
 
@@ -62,8 +62,8 @@ In LV2 the sidechain input of a plugin is always there, even when nothing is rou
 For example, on Linux:
 
 ```
-7z x OfficinaFX-linux-64bit-VST3.7z
-7z x OfficinaFX-linux-64bit-LV2.7z
+tar -xf OfficinaFX-linux-64bit-VST3.tar.xz
+tar -xf OfficinaFX-linux-64bit-LV2.tar.xz
 mkdir -p ~/.vst3 ~/.lv2
 cp -r OfficinaFX ~/.vst3/
 cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/
@@ -110,9 +110,9 @@ A compiled plugin runs only on the system it was built for, but the source code 
 
 | System | Requirements |
 |---|---|
-| Windows (64-bit and 32-bit) | Visual Studio 2022 or its Build Tools, CMake, Git, [7-Zip](https://www.7-zip.org) (run the script in Git Bash) |
+| Windows (64-bit and 32-bit) | Visual Studio 2022 or its Build Tools, CMake, Git (run the script in Git Bash, which has tar and xz) |
 | Linux (64-bit and 32-bit x86) | Docker |
-| macOS 10.15+ (Apple Silicon and Intel, 64-bit only) | Xcode command line tools, CMake, 7-Zip (`brew install sevenzip`) |
+| macOS 10.15+ (Apple Silicon and Intel, 64-bit only) | Xcode command line tools, CMake, xz (`brew install xz`) |
 
 CMake must be 3.22 or newer (the Docker images already have it). The first build needs an internet connection: it downloads JUCE 7.0.12.
 
@@ -129,13 +129,13 @@ They call the scripts with the same names in `scripts/` and accept the options b
 
 | System | Files (`<format>` is `VST3` or `LV2`) |
 |---|---|
-| Linux 64-bit | `dist/linux-<variant>/OfficinaFX-linux-64bit[-<variant>]-<format>.7z` |
-| Linux 32-bit | `dist/linux-<variant>-32bit/OfficinaFX-linux-32bit[-<variant>]-<format>.7z` |
-| Windows 64-bit | `dist/windows/OfficinaFX-windows-64bit-<format>.7z` |
-| Windows 32-bit | `dist/windows-32bit/OfficinaFX-windows-32bit-<format>.7z` |
-| macOS (64-bit only) | `dist/macos/OfficinaFX-macos-64bit-universal-<format>.7z` |
+| Linux 64-bit | `dist/linux-<variant>/OfficinaFX-linux-64bit[-<variant>]-<format>.tar.xz` |
+| Linux 32-bit | `dist/linux-<variant>-32bit/OfficinaFX-linux-32bit[-<variant>]-<format>.tar.xz` |
+| Windows 64-bit | `dist/windows/OfficinaFX-windows-64bit-<format>.tar.xz` |
+| Windows 32-bit | `dist/windows-32bit/OfficinaFX-windows-32bit-<format>.tar.xz` |
+| macOS (64-bit only) | `dist/macos/OfficinaFX-macos-64bit-universal-<format>.tar.xz` |
 
-A Debug build adds `-debug` at the end, for example `OfficinaFX-windows-64bit-VST3-debug.7z`.
+A Debug build adds `-debug` at the end, for example `OfficinaFX-windows-64bit-VST3-debug.tar.xz`.
 
 `build.sh` builds the 64-bit versions. The 32-bit ones are built on request (below) and by GitHub Actions.
 
@@ -177,7 +177,7 @@ Libraries for the `native` Linux build (Debian/Ubuntu):
 ```
 sudo apt install build-essential cmake git pkg-config libasound2-dev libfreetype6-dev \
   libfontconfig1-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev \
-  libxcomposite-dev libxrender-dev libgl1-mesa-dev xvfb p7zip-full
+  libxcomposite-dev libxrender-dev libgl1-mesa-dev xvfb xz-utils
 ```
 
 You can also use CMake directly; see the "Build" section of `docs/ARCHITECTURE.md`.

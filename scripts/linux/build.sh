@@ -28,7 +28,7 @@ if [ "$variant" = native ]; then
   for tool in cmake git pkg-config c++; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
-  ofx_find_7z || missing="$missing 7z"
+  command -v xz >/dev/null 2>&1 || missing="$missing xz"
   if command -v pkg-config >/dev/null 2>&1; then
     for lib in alsa freetype2 fontconfig x11 xext xinerama xrandr xcursor xcomposite xrender gl; do
       pkg-config --exists "$lib" || missing="$missing $lib"
@@ -39,7 +39,7 @@ if [ "$variant" = native ]; then
     echo "On Debian/Ubuntu install everything with:" >&2
     echo "  sudo apt install build-essential cmake git pkg-config libasound2-dev libfreetype6-dev \\" >&2
     echo "    libfontconfig1-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev \\" >&2
-    echo "    libxcomposite-dev libxrender-dev libgl1-mesa-dev p7zip-full" >&2
+    echo "    libxcomposite-dev libxrender-dev libgl1-mesa-dev xz-utils" >&2
     exit 1
   fi
   # The editor tests open windows: without a display they need a virtual one (xvfb).

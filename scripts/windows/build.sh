@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the VST3 and LV2 plugins for Windows, 64-bit (x64, default) or, with the first argument "32bit",
 # 32-bit (Win32). Run it in Git Bash. Usage: windows/build.sh [32bit] [options]
-# Needs Visual Studio 2022 or its Build Tools ("Desktop development with C++"), CMake, Git and 7-Zip.
+# Needs Visual Studio 2022 or its Build Tools ("Desktop development with C++"), CMake and Git (Git Bash has tar and xz).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 bits=64bit
@@ -30,7 +30,7 @@ if ! command -v cmake >/dev/null 2>&1; then
 fi
 ofx_require cmake "Install it from https://cmake.org"
 ofx_require git "Install it from https://git-scm.com"
-ofx_require_7z
+ofx_require_archivers
 
 install_dir="$(cygpath -u "${LOCALAPPDATA:?}")/Programs/Common/VST3"
 if [ "$bits" = 32bit ]; then

@@ -283,31 +283,39 @@ ofx_check_glibc() {
   if grep -q 'GLIBCXX_' <<< "$symbols"; then ofx_die "the plugins depend on the system's libstdc++"; fi
 }
 
-# ofx_find_7z: sets SEVENZIP to the 7-Zip command of this computer; returns non-zero without one.
-ofx_find_7z() {
-  # The Windows installer does not add 7-Zip to the PATH.
-  for SEVENZIP in 7zz 7z 7za "/c/Program Files/7-Zip/7z.exe" "/c/Program Files (x86)/7-Zip/7z.exe"; do
-    if command -v "$SEVENZIP" >/dev/null 2>&1; then return 0; fi
-  done
-  SEVENZIP=""
-  return 1
-}
-
-ofx_require_7z() {
-  ofx_find_7z || ofx_die "7-Zip was not found. Install it (Windows: https://www.7-zip.org; macOS: brew install sevenzip; Debian/Ubuntu: sudo apt install p7zip-full)"
+# ofx_require_archivers: tar and xz, which make the .tar.xz archives (ofx_archive).
+ofx_require_archivers() {
+  ofx_require tar "Install it (it comes with every Linux distribution, macOS and Git Bash)"
+  ofx_require xz "Install it (Debian/Ubuntu: sudo apt install xz-utils; Fedora: sudo dnf install xz; macOS: brew install xz; Windows: it comes with Git Bash)"
 }
 
 # ofx_archive <parent folder> <archive without extension> <folder name>...
-# Writes a .7z file with Ultra compression, holding the named folders of the parent folder. Sets ARCHIVE.
+# Writes a .tar.xz file holding the named folders of the parent folder. Sets ARCHIVE.
+# xz -9e with a 256 MiB dictionary, on one thread: every plugin contains the same JUCE code, and
+# only a dictionary that large finds it again in the next plugins (about 43 MB for the 70 Linux
+# VST3 plugins, 54 MB with 7-Zip and its executable filter). Compressing needs about 2.7 GB of
+# memory, extracting about 260 MB. A 32-bit xz cannot get that much memory ("Cannot allocate
+# memory" in the 32-bit Linux containers): there the dictionary is 128 MiB (about 1.4 GB to
+# compress, 130 MB to extract, 1.6 MB more for the VST3 plugins). The files are in name order, owned by 0:0 (they would get the
+# builder's user and group when extracted as root) and, on macOS, without the "._" metadata files.
+# Symbolic links stay links (the i686-linux one of the 32-bit VST3 bundles).
 ofx_archive() {
-  local target parent="$1"
-  ofx_require_7z
-  ARCHIVE="$2.7z"
+  local parent="$1" base="$2" list owner dict=256MiB
+  ofx_require_archivers
+  ARCHIVE="$base.tar.xz"
   shift 2
-  target="$ARCHIVE"
-  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) target="$(cygpath -w "$ARCHIVE")" ;; esac
-  rm -f "$ARCHIVE"   # 7-Zip would add the files to an existing archive
-  (cd "$parent" && "$SEVENZIP" a -t7z -mx=9 -bd "$target" "$@" >/dev/null)
+  if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+    owner=(--owner=0 --group=0 --numeric-owner)
+  else
+    owner=(--uid 0 --gid 0 --numeric-owner --no-mac-metadata) # bsdtar (macOS)
+  fi
+  [ "$(getconf LONG_BIT 2>/dev/null)" != 32 ] || dict=128MiB
+  list="$(mktemp)"
+  (cd "$parent" && find "$@" | LC_ALL=C sort) > "$list"
+  rm -f "$ARCHIVE" "$base.7z" # also the .7z of the same format that older versions of the scripts made
+  (cd "$parent" && COPYFILE_DISABLE=1 tar "${owner[@]}" --no-recursion -cf - -T "$list") |
+    xz -T1 -c --lzma2=preset=9e,dict=$dict > "$ARCHIVE"
+  rm -f "$list"
 }
 
 # ofx_collect <build folder> <format folder: VST3|LV2> <extension> <destination>
@@ -379,8 +387,8 @@ plistlib.dump(d,open(p,"wb"))' "$plist"
 # ofx_build <build folder> <dist name> <install folder> <archive name> [extra cmake configure arguments...]
 # The unpacked plugins stay in <build folder>/package: OfficinaFX (the VST3 plugins) and OfficinaFX-LV2
 # (the LV2 plugins), each with the documents. dist/<dist name> gets only one archive per format:
-# <archive name>-VST3.7z with the OfficinaFX folder and <archive name>-LV2.7z with OfficinaFX-LV2
-# (a Debug build adds -debug at the end: <archive name>-VST3-debug.7z).
+# <archive name>-VST3.tar.xz with the OfficinaFX folder and <archive name>-LV2.tar.xz with OfficinaFX-LV2
+# (a Debug build adds -debug at the end: <archive name>-VST3-debug.tar.xz).
 # With --format only that format is built, packaged and compressed; the archive of the other format
 # from an earlier build stays in dist/<dist name>.
 ofx_build() {

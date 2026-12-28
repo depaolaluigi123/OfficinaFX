@@ -16,11 +16,9 @@ RUN if [ "$(getconf LONG_BIT)" = 32 ]; then \
       --setopt=centosplus.baseurl="$vault/centosplus/$arch/" \
       install alsa-lib-devel freetype-devel fontconfig-devel libX11-devel libXext-devel \
       libXinerama-devel libXrandr-devel libXcursor-devel libXcomposite-devel libXrender-devel \
-      mesa-libGL-devel xorg-x11-server-Xvfb xorg-x11-xauth dejavu-sans-fonts which \
+      mesa-libGL-devel xorg-x11-server-Xvfb xorg-x11-xauth dejavu-sans-fonts which xz \
  && yum clean all
 COPY requirements.txt /tmp/requirements.txt
 RUN /opt/python/cp311-cp311/bin/python -m venv /opt/cmake \
  && /opt/cmake/bin/pip install -q --disable-pip-version-check --only-binary=:all: --require-hashes -r /tmp/requirements.txt
 ENV PATH=/opt/cmake/bin:$PATH
-COPY install_7z.sh /tmp/install_7z.sh
-RUN sh /tmp/install_7z.sh
