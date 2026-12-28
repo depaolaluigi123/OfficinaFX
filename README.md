@@ -32,6 +32,8 @@ Each plugin is described in `plugins/<Name>/SPEC.md`.
 
 Extract the `.7z` file for your system (if your system cannot open it, install [7-Zip](https://www.7-zip.org); on Debian/Ubuntu `sudo apt install p7zip-full`, on macOS `brew install sevenzip`). Every system has two archives, one per format: `…-VST3.7z` contains the `OfficinaFX` folder with the VST3 plugins, `…-LV2.7z` the `OfficinaFX-LV2` folder with the LV2 plugins. Download the format your DAW uses, or both.
 
+On Linux you can also install the plugins from the package repositories: see [Linux packages](#linux-packages-apt-dnf-aur).
+
 **VST3.** Copy the `OfficinaFX` folder, as it is, to one of these folders:
 
 | System | Only for you | For all users (needs administrator rights) |
@@ -73,6 +75,34 @@ The macOS plugins are not notarized by Apple. If macOS blocks them after a downl
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/OfficinaFX
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/LV2/Officina*.lv2
 ```
+
+### Linux packages (APT, DNF, AUR)
+
+On Linux (x86) the plugins are also available as packages: `officinafx-vst3` installs the VST3 plugins in `/usr/lib/vst3/OfficinaFX/`, `officinafx-lv2` the LV2 plugins in `/usr/lib/lv2/` (`/usr/lib64/lv2/` on Fedora, RHEL and openSUSE). The package manager then installs the updates with the rest of the system. Remove copies installed by hand from the archives, or the DAW will show the plugins twice. The `.deb` and `.rpm` files are also attached to every GitHub release.
+
+Debian 11, Ubuntu 20.04 and newer (64-bit and 32-bit):
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://depaolaluigi123.github.io/OfficinaFX/officinafx.gpg | sudo tee /etc/apt/keyrings/officinafx.gpg >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/officinafx.gpg] https://depaolaluigi123.github.io/OfficinaFX/apt stable main" | sudo tee /etc/apt/sources.list.d/officinafx.list
+sudo apt update
+sudo apt install officinafx-vst3 officinafx-lv2
+```
+
+Fedora, RHEL / Rocky / Alma 8 and newer (64-bit):
+
+```
+sudo curl -fsSL -o /etc/yum.repos.d/officinafx.repo https://depaolaluigi123.github.io/OfficinaFX/rpm/officinafx.repo
+sudo dnf install officinafx-vst3 officinafx-lv2
+```
+
+openSUSE: `sudo zypper addrepo https://depaolaluigi123.github.io/OfficinaFX/rpm/officinafx.repo`, then `sudo zypper install officinafx-vst3 officinafx-lv2`.
+
+Arch Linux and derivatives, from the AUR, with an AUR helper such as `yay`. Two versions, which replace each other:
+
+- `yay -S officinafx-vst3-bin officinafx-lv2-bin` (package base `officinafx-bin`): the plugins of the release, ready in a minute;
+- `yay -S officinafx-vst3 officinafx-lv2` (package base `officinafx`): compiled on your computer from the source of the release, with JUCE. It takes a while (all 70 plugins), and the tests are not run.
 
 ## Building
 
