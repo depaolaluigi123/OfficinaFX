@@ -28,14 +28,7 @@ constexpr KnobDef steps (const char* label, const char* names, int count, int de
     return { label, 0.0f, (float) (count - 1), Law::Steps, (float) defIndex / (float) (count - 1), "", names };
 }
 
-/** A step knob added later: 0.5 is what states and presets from before hold there, and no step lies on it. */
-constexpr const char* kUntouched = "untouched is the first step";
-constexpr KnobDef untouchedFirst (KnobDef d)
-{
-    d.unit = kUntouched;
-    return d;
-}
-/** The same where the sound from before is the last step (the Input of the synth: its detector reached a bass). */
+/** A step knob where 0.5, what a knob holds before the pedal is inserted, means the last step (the Input of the synth). */
 constexpr const char* kUntouchedLast = "untouched is the last step";
 constexpr KnobDef untouchedLast (KnobDef d)
 {
@@ -79,8 +72,8 @@ const PedalInfo kTable[kNumPedalTypes] = {
     { "Fuzz", Category::Drive, 3, { ten ("Fuzz"), ten ("Tone"), ten ("Level") } },
     { "Wah", Category::Filter, 5, { steps ("Mode", "Manual|Auto|LFO", 3, 0), pct ("Position"), ten ("Sens/Rate"), ten ("Resonance"),
                                     steps ("Voice", "Modern|Vintage", 2, 0) } },
-    { "Octaver", Category::Pitch, 6, { ten ("Oct -1"), ten ("Oct -2", 0.25f), ten ("Direct"), ten ("Oct +1", 0.0f), ten ("Oct +2", 0.0f),
-                                       untouchedFirst (steps ("Mode", "Mono|Poly", 2, 0)) } },
+    { "Octaver", Category::Pitch, 6, { steps ("Mode", "Mono|Poly", 2, 0), ten ("Oct -1"), ten ("Oct -2", 0.25f), ten ("Direct"),
+                                       ten ("Oct +1", 0.0f), ten ("Oct +2", 0.0f) } },
     { "Equalizer", Category::Filter, 5, { lin ("Low", -15.0f, 15.0f, 0.0f, "dB"), lin ("Mid", -15.0f, 15.0f, 0.0f, "dB"),
                                                logk ("Mid Freq", 200.0f, 4000.0f, 0.5f, "Hz"), lin ("High", -15.0f, 15.0f, 0.0f, "dB"),
                                                lin ("Level", -15.0f, 15.0f, 0.0f, "dB") } },
@@ -106,7 +99,7 @@ const PedalInfo kTable[kNumPedalTypes] = {
     { "Noise Reducer", Category::Dynamics, 2, { lin ("Threshold", -80.0f, -20.0f, -55.0f, "dB"), pct ("Amount") } },
     // Drive
     { "Treble Booster", Category::Drive, 4, { ten ("Boost", 0.4f), ten ("Range"), ten ("Level"),
-                                              untouchedFirst (steps ("Type", "Standard|OC44 (Germanium)|OC71 (Germanium)|BC108 (Silicon)|JFET (Silicon)|MOSFET (Silicon)", 6, 0)) } },
+                                              steps ("Type", "Standard|OC44 (Germanium)|OC71 (Germanium)|BC108 (Silicon)|JFET (Silicon)|MOSFET (Silicon)", 6, 0) } },
     { "High Gain", Category::Drive, 6, { ten ("Drive"), db ("Low", 15.0f), db ("Mid", 15.0f), logk ("Mid Freq", 250.0f, 2500.0f, 0.45f, "Hz"),
                                          db ("High", 15.0f), ten ("Level") } },
     { "Bass Drive", Category::Drive, 5, { ten ("Drive"), pct ("Blend"), db ("Low", 15.0f), db ("High", 15.0f), ten ("Level") } },
@@ -144,7 +137,11 @@ const PedalInfo kTable[kNumPedalTypes] = {
                                              steps ("Mode", "Mono|Poly", 2, 0),
                                              untouchedLast (steps ("Input", "Guitar|Bass", 2, 0)) } },
     // Modulation
-    { "Rotary", Category::Modulation, 5, { steps ("Speed", "Slow|Fast|Brake", 3, 0), ten ("Drive", 0.2f), pct ("Balance"), pct ("Distance", 0.3f), pct ("Mix", 1.0f) } },
+        { "Rotary", Category::Modulation, 10, { steps ("Speed", "Brake|Slow|Fast", 3, 1),
+                                            logk ("Slow", 0.2f, 2.0f, 0.6020600f, "Hz"), logk ("Fast", 3.0f, 10.0f, 0.6673699f, "Hz"),
+                                            logk ("Spin up", 0.05f, 5.0f, 0.3890756f, "s"), logk ("Spin down", 0.05f, 5.0f, 0.3890756f, "s"),
+                                            lin ("Doppler", 0.0f, 200.0f, 100.0f, "%"),
+                                            ten ("Drive", 0.2f), pct ("Balance"), pct ("Distance", 0.3f), pct ("Mix", 1.0f) } },
     { "Ring Modulator", Category::Modulation, 5, { logk ("Frequency", 20.0f, 4000.0f, 0.511f, "Hz"), ten ("Tone", 0.8f), logk ("LFO Rate", 0.05f, 10.0f, 0.5f, "Hz"),
                                                    pct ("LFO Depth", 0.0f), pct ("Mix") } },
     { "Doubler", Category::Modulation, 5, { lin ("Detune", 0.0f, 25.0f, 8.0f, "ct"), lin ("Delay", 5.0f, 100.0f, 15.0f, "ms"), pct ("Feedback", 0.0f),
@@ -170,16 +167,16 @@ const PedalInfo kTable[kNumPedalTypes] = {
     { "Clear Drive", Category::Drive, 3, { ten ("Gain", 0.35f), ten ("Treble"), ten ("Level") } },
     { "Raw Drive", Category::Drive, 4, { ten ("Drive"), ten ("Tone"), steps ("Voice", "Warm|Bright", 2, 0), ten ("Level") } },
     { "Raw Distortion", Category::Drive, 4, { ten ("Drive"), logk ("Focus", 300.0f, 4000.0f, 0.5016f, "Hz"), pct ("Amount", 0.7f), ten ("Level") } },
-    { "Sustain Fuzz", Category::Drive, 4, { ten ("Sustain", 0.6f), ten ("Tone"),
-                                            steps ("Version", "Delta '70|Aries '73|Classic '78|East '94", 4, 2), ten ("Level") } },
+    { "Sustain Fuzz", Category::Drive, 4, { ten ("Sustain", 0.6f), ten ("Tone"), ten ("Level"),
+                                            steps ("Version", "Delta '70|Aries '73|Classic '78|East '94", 4, 2) } },
     // Filter, added later
     sliderEq ("Guitar EQ"),
     sliderEq ("Bass EQ"),
     // Drive, added later
     { "Transistor Fuzz", Category::Drive, 5, { ten ("Fuzz"), ten ("Bias"), ten ("Tone"), ten ("Level"),
-                                               untouchedFirst (steps ("Type", "AC128 (Germanium)|NKT275 (Germanium)|OC75 (Germanium)|BC108 (Silicon)|BC109 (Silicon)|2N3904 (Silicon)", 6, 0)) } },
+                                               steps ("Type", "AC128 (Germanium)|NKT275 (Germanium)|OC75 (Germanium)|BC108 (Silicon)|BC109 (Silicon)|2N3904 (Silicon)", 6, 0) } },
     { "Tube Overdrive", Category::Drive, 6, { ten ("Drive"), db ("Bass", 12.0f), db ("Treble", 12.0f), ten ("Bias"), ten ("Level"),
-                                              untouchedFirst (steps ("Tube", "12AX7|12AT7|12AY7|12AU7|5751|6SN7", 6, 0)) } },
+                                              steps ("Tube", "12AX7|12AT7|12AY7|12AU7|5751|6SN7", 6, 0) } },
 };
 
 /** AutoHz: the lowest positions are "Auto". */
@@ -198,9 +195,6 @@ juce::StringArray stepNames (const KnobDef& d)
 
 int stepIndex (const KnobDef& d, float k01) noexcept
 {
-    // halves go down: states from before a step knob existed hold 0.5 there, which has to be the first step
-    if (k01 == 0.5f && juce::String (d.unit) == kUntouched)
-        return 0;
     if (k01 == 0.5f && juce::String (d.unit) == kUntouchedLast)
         return (int) d.max;
     return (int) std::ceil (juce::jlimit (0.0f, 1.0f, k01) * d.max - 0.5f);

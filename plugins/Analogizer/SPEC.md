@@ -9,7 +9,7 @@
 Ids in `src/AnalogizerIds.h`.
 
 - `active`: on/off [on]. Off is an exact null (dry path delayed by the latency).
-- `intensity`: 0..100 % [50], step 1. Scales every stage of the chain (table below). 15 % is about the sound of the previous fixed chain; 100 % is clearly coloured.
+- `intensity`: 0..100 % [50], step 1. Scales every stage of the chain (table below). 15 % is light; 100 % is clearly coloured.
 - Plus `mono` and the host `bypass`.
 - Meters (not parameters): input peaks L/R, output peaks L/R, and two activity LEDs (CH1/CH2) that light when the effect changes that channel by more than 0.1 dB over the last ~20 ms.
 - Presets: Default (50 %), Subtle (15 %), Strong (75 %), Extreme (100 %).
@@ -66,9 +66,7 @@ Run at 44.1 and 96 kHz (`tests/analogizer_tests.cpp`):
 
 ## Known limits
 
-- Sessions saved before the Intensity control open at 50 % and sound more coloured than the old fixed chain; set 15 % (preset Subtle) for about the previous sound.
 - The LEDs show change over a 20 ms window, so very short events may not light them.
 - The effect is not level-calibrated for material far below -40 dBFS or above 0 dBFS.
-- Latency is higher than with the previous 2x oversampling.
 
 GUI texts are English/Italian. Licence: GPLv3, original code from public techniques.

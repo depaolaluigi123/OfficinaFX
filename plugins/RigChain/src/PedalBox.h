@@ -90,6 +90,14 @@ public:
     /** Menu of a knob shown as a text button (steps), and of the delay's subdivision. */
     void showChoiceMenu (int knob);
     void showDivisionMenu();
+    /** The entry chosen in the menu of a knob (1 = the first). */
+    void choose (int knob, int result);
+    /** The button of a transistor, tube or version choice. */
+    juce::TextButton& getTypeButton() noexcept { return typeButton; }
+    /** The arrows of the rotary's speed: towards Brake (`faster` false) or towards Fast. */
+    juce::Button& getSpeedArrow (bool faster) noexcept { return faster ? fasterArrow : slowerArrow; }
+    /** The speed named between them. */
+    juce::String getSpeedName() const;
 
     std::function<void (int position)> onInserted; ///< a new pedal is there: bring it into view
     std::function<void()> onNoRoom;                ///< the section cannot take the pedal
@@ -101,6 +109,7 @@ private:
     /** The knobs of the present type shown as menu buttons at the sides of the footswitch. */
     juce::Range<int> buttonKnobs() const noexcept;
     PedalKnob& knob (int index);
+    void stepSpeed (int direction);
     void addTypes (juce::PopupMenu&) const;
 
     struct Footswitch : juce::Button
@@ -109,10 +118,17 @@ private:
         void paintButton (juce::Graphics&, bool highlighted, bool down) override;
     };
 
+    struct Arrow : juce::Button
+    {
+        explicit Arrow (bool toTheRight) : juce::Button (toTheRight ? "faster" : "slower"), right (toTheRight) {}
+        void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+        const bool right;
+    };
+
     RigChainProcessor& proc;
     const int position;
     std::function<void()> changed;
-    int type = -1;
+    int type = -1, speedStep = 0; ///< speedStep: of the rotary (brake, slow, fast)
     bool addVisible = false, isOn = true, dragOver = false;
     float tunerHz = 0.0f, reference = 440.0f;
     double taps[4] = {};
@@ -121,6 +137,7 @@ private:
     Footswitch footswitch;
     std::unique_ptr<juce::ButtonParameterAttachment> footAttachment;
     juce::TextButton remove { "x" }, tapButton, divisionButton, typeButton;
+    Arrow slowerArrow { false }, fasterArrow { true };
     std::array<juce::TextButton, 6> choiceButtons; ///< see buttonKnobs()
     std::unique_ptr<EqPanel> eqPanel;
     std::array<std::unique_ptr<PedalKnob>, kMaxKnobs> knobs; ///< made when a type first needs them

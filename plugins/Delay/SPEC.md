@@ -69,8 +69,8 @@ up to one); the length is the delay time or the synced division (R time in ping-
 mirrored 0 .. 2 lengths later, one length on average. Feedback, filters, character, modulation, width and ducking act as
 usual; the fed back signal is the reversed one, so successive repeats alternate direction. A change of length or of the
 switch is cross faded over 30 ms (the engine does not glide the reverse length). Freeze with reverse: the loop keeps
-recirculating forwards, untouched, and the output plays it backwards once per period. With `reverse` off the output is
-identical to the previous version. The delay lines are twice as long as before. No factory preset was added.
+recirculating forwards, untouched, and the output plays it backwards once per period. With `reverse` off the
+engine is not used. The delay lines hold twice the longest time. No factory preset uses it.
 
 Reverse tests: a chirp comes back mirrored at the set and the synced time (against the two-grain definition), a ramp
 comes back falling, feedback bounded, freeze, click free switching, the other engines unaffected.

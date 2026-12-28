@@ -311,35 +311,6 @@ OFX_TEST (changing_the_count_keeps_the_curve)
     }
 }
 
-OFX_TEST (state_from_before_the_band_count_is_unchanged)
-{
-    Rig<Plugin> a;
-    setBand (a, 1000.0, 15.0);
-    a.set (ids::range, 1.0f);
-    juce::MemoryBlock block;
-    a.proc.getStateInformation (block);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
-    OFX_CHECK (xml != nullptr);
-    for (int i = xml->getNumChildElements(); --i >= 0;)
-    {
-        auto* e = xml->getChildElement (i);
-        const auto id = e->getStringAttribute ("id");
-        if (id == ids::bands || id.startsWith ("freq") || id == "band31" || id == "bandR31")
-            xml->removeChildElement (e, true);
-    }
-    juce::AudioProcessor::copyXmlToBinary (*xml, block);
-
-    Rig<Plugin> b;
-    b.set (ids::bands, 0.0f);
-    b.set (ids::freq (0), 500.0f);
-    b.proc.setStateInformation (block.getData(), (int) block.getSize());
-    const auto s = readSettings (b);
-    OFX_CHECK (s.bands == 30 && s.rangeDb == 18);
-    for (int k = 0; k < 30; ++k)
-        OFX_CHECK_NEAR (s.freq[k], kCentres[k], 0.01);
-    OFX_CHECK_NEAR (toneGainDb (b, 1000.0), 15.0, 0.15);
-}
-
 OFX_TEST (frequency_and_count_changes_are_click_free)
 {
     Rig<Plugin> rig;

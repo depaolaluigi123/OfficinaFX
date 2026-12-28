@@ -148,6 +148,34 @@ static File model (int lo, int hi)
     f.x.resize (f.x.size() + 44100, 0.0f);
     return f;
 }
+/** Bass lines that are hard on a divider: short, muted and overlapping notes, strong harmonics, a thump at the attack. */
+static File hard (int seed)
+{
+    File f; f.name = "hard"; f.fs = 44100; std::mt19937 r (seed); std::uniform_real_distribution<double> u (-1, 1), v (0, 1);
+    double t = 0.2; int m = 35;
+    for (int k = 0; k < 80; ++k)
+    {
+        m = std::clamp (m + (int) std::lround (u (r) * 9), 28, 52);
+        const double hz = 440 * std::pow (2.0, (m - 69) / 12.0), dur = 0.14 + 0.45 * v (r) * v (r), kind = v (r);
+        const bool muted = v (r) < 0.3;
+        const size_t a = (size_t) (t * f.fs), n = (size_t) ((dur + 0.15) * f.fs); f.x.resize (std::max (f.x.size(), a + n), 0.0f);
+        double ph[25], amp[25]; for (int h = 1; h < 25; ++h) { ph[h] = u (r) * 3.14; amp[h] = h == 1 ? 0.2 + 0.6 * v (r) : (0.2 + v (r)) / h; }
+        const double level = 0.1 + 0.2 * v (r), release = kind < 0.6 ? 0.012 : 0.07; double noise = 0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double s = i / f.fs; double y = 0;
+            for (int h = 1; h <= 20 && h * hz < 3000; ++h)
+                y += amp[h] * std::exp (-s * ((muted ? 8.0 : 1.0) + (muted ? 4.0 : 0.5) * h)) * std::sin (6.283185307 * h * hz * std::sqrt (1 + 0.0001 * h * h) * s + ph[h]);
+            const double damp = s > dur ? std::exp (-(s - dur) / release) : 1.0;
+            noise += 0.15 * (u (r) - noise);
+            f.x[a + i] += (float) (level * (y * damp * std::min (1.0, s / 0.004) + 0.5 * noise * std::exp (-s / 0.008)) + 0.0004 * u (r));
+        }
+        f.notes.push_back ({ t, t + dur, (double) m, 0 });
+        t += kind < 0.6 ? dur + 0.005 : kind < 0.85 ? dur + 0.12 : dur - 0.03;
+    }
+    f.x.resize (f.x.size() + 44100, 0.0f);
+    return f;
+}
 int main (int argc, char** argv)
 {
     auto files = loadList (argv[1], [] (const std::string& n) { return ! setOf (n).empty() && (std::getenv ("TUNE") == nullptr || setOf (n)[0] == 'T'); });
@@ -174,13 +202,14 @@ int main (int argc, char** argv)
                 if (! g.notes.empty()) { files.push_back (std::move (g)); sets.push_back ("S slowP1bass"); }
             }
     files.push_back (model (23, 55)); sets.push_back ("S slowP1bass");
+    for (int k = 0; k < 6; ++k) { files.push_back (hard (11 + k)); sets.push_back ("H hardbass"); }
     const std::string only = argc > 2 ? argv[2] : "";
     for (int sys = 0; sys < NSYS; ++sys)
     {
         if (! only.empty() && only.find (sysName[sys]) == std::string::npos) continue;
         std::vector<std::map<std::string, Score>> res (files.size());
         parallel ((int) files.size(), [&] (int i) {
-            const bool bass = sets[i][0] == 'B' || sets[i][0] == 'S';
+            const bool bass = sets[i][0] == 'B' || sets[i][0] == 'S' || sets[i][0] == 'H';
             score (sys, files[i], run (sys, files[i].x, files[i].fs, bass), res[i], sets[i]);
         });
         std::map<std::string, Score> all; for (auto& r : res) for (auto& kv : r) all[kv.first].add (kv.second);

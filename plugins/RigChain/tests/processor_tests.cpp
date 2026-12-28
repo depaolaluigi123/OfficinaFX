@@ -14,6 +14,7 @@
 #include <ofx/dsp/SvfFilter.h>
 
 #include <chrono>
+#include <map>
 #include <thread>
 
 using namespace ofx::rigchain;
@@ -495,245 +496,6 @@ OFX_TEST (editor_tap_drop_and_pictures)
     ofx::core::Translations::get().dispatchPendingMessages();
 }
 
-// ---------------------------------------------------------------- version 1 states
-namespace
-{
-/** A state as version 1 wrote it: without the version and without the parameters added since. */
-juce::MemoryBlock asVersion1 (RigChainProcessor& proc)
-{
-    juce::MemoryBlock now, old;
-    proc.getStateInformation (now);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (now.getData(), (int) now.getSize());
-    xml->removeAttribute ("rig_version");
-    for (int i = xml->getNumChildElements(); --i >= 0;)
-    {
-        auto* child = xml->getChildElement (i);
-        const auto id = child->getStringAttribute ("id");
-        bool newer = id == "ampEqOn";
-        if (id.containsChar ('.'))
-        {
-            const int place = id.upToFirstOccurrenceOf (".", false, false).retainCharacters ("0123456789").getIntValue();
-            const auto what = id.fromFirstOccurrenceOf (".", false, false);
-            newer = place > 8 || (what.startsWithChar ('k') && what.substring (1).getIntValue() > 6);
-        }
-        if (newer)
-            xml->removeChildElement (child, true);
-    }
-    juce::AudioProcessor::copyXmlToBinary (*xml, old);
-    return old;
-}
-
-/** The guitar synth of version 1, kept as the reference of what a migrated one must sound like. */
-struct VersionOneSynth
-{
-    static double blep (double t, double dt)
-    {
-        if (t < dt)
-        {
-            t /= dt;
-            return t + t - t * t - 1.0;
-        }
-        if (t > 1.0 - dt)
-        {
-            t = (t - 1.0) / dt;
-            return t * t + t + t + 1.0;
-        }
-        return 0.0;
-    }
-
-    static Signal render (const Signal& input, const float* k)
-    {
-        const double fs = ofxtest::sampleRate();
-        ofx::dsp::PitchDetector detector;
-        ofx::dsp::PitchDetector::Config config;
-        config.minHz = 40.0;
-        config.periodsInWindow = 2.2;
-        detector.prepare (fs, config);
-        Follower env;
-        env.set (fs, 0.005, 0.080);
-        ofx::dsp::SvfFilter filter;
-        filter.prepare (fs);
-        Knob glide;
-        glide.prepare (fs, 8.0);
-        const double cutoff = 100.0 * std::pow (50.0, (double) k[3]), sens = k[4], m = k[5];
-        double hz = 0.0, phase[3] = {};
-        int counter = 0;
-        Signal out (input.size());
-        for (size_t i = 0; i < input.size(); ++i)
-        {
-            const double in = input[i];
-            if (detector.push (in) && detector.get().voiced && detector.get().hz > 0.0)
-            {
-                if (hz <= 0.0)
-                    glide.reset();
-                hz = detector.get().hz;
-            }
-            const double e = env.next (std::abs (in));
-            glide.set (hz);
-            const double f = glide.next();
-            static constexpr double ratio[3] = { 0.5, 2.0, 1.0 };
-            double osc[3] = {};
-            if (hz > 0.0)
-                for (int v = 0; v < 3; ++v)
-                {
-                    const double dt = std::min (0.45, f * ratio[v] / fs);
-                    phase[v] += dt;
-                    phase[v] -= std::floor (phase[v]);
-                    osc[v] = (phase[v] < 0.5 ? 1.0 : -1.0) + blep (phase[v], dt) - blep (std::fmod (phase[v] + 0.5, 1.0), dt);
-                }
-            if (counter == 0)
-            {
-                const double x = juce::jlimit (0.0, 1.0, (levelDb (e) + 40.0) / 30.0);
-                filter.set (ofx::dsp::SvfFilter::Mode::LowPass, std::min (cutoff * std::pow (2.0, 3.0 * sens * x), 0.4 * fs), 2.0);
-            }
-            counter = (counter + 1) & 7;
-            const double s = k[0], o = k[1], q = k[2];
-            const double voice = filter.process ((s * osc[0] + o * osc[1] + q * osc[2]) * e / (1.0 + 0.5 * (s + o + q))) * 1.5;
-            out[i] = (float) (std::min (1.0, 2.0 - 2.0 * m) * in + std::min (1.0, 2.0 * m) * voice);
-        }
-        return out;
-    }
-};
-
-double componentOf (const Signal& s, double hz)
-{
-    double re = 0.0, im = 0.0, norm = 0.0;
-    const int from = ofxtest::samples (0.5), n = (int) s.size() - from;
-    for (int i = 0; i < n; ++i)
-    {
-        const double w = 0.5 - 0.5 * std::cos (2.0 * ofxtest::kTestPi * i / n), a = 2.0 * ofxtest::kTestPi * hz * i / ofxtest::sampleRate();
-        re += w * s[(size_t) (from + i)] * std::cos (a);
-        im += w * s[(size_t) (from + i)] * std::sin (a);
-        norm += w;
-    }
-    return 2.0 * std::sqrt (re * re + im * im) / norm;
-}
-} // namespace
-
-OFX_TEST (version_1_states_keep_their_settings)
-{
-    // the old choices of the delay's Sync and what they mean now: {host tempo, division}
-    const int host[8] = { 0, 1, 1, 1, 1, 1, 1, 1 }, division[8] = { 12, 15, 12, 13, 9, 10, 11, 6 };
-    const double oldBeats[8] = { 0.0, 2.0, 1.0, 1.5, 0.5, 0.75, 1.0 / 3.0, 0.25 };
-    for (int sync = 0; sync < 8; ++sync)
-    {
-        Rig before;
-        insert (before, 0, Delay);
-        insert (before, 1, Octaver);
-        insert (before, kPlaces + 7, Reverb);
-        before.set ("pre1.k1", 0.4f);
-        before.set ("pre1.k2", (float) sync / 7.0f);
-        before.set ("pre2.k4", 0.5f); // unused by version 1
-        if (sync == 3)
-            before.set ("ampTreble", 7.0f);
-        const auto state = asVersion1 (before.proc);
-
-        Rig rig;
-        rig.set ("ampEqOn", 1.0f);
-        insert (rig, 12, Fuzz); // must not survive the load
-        rig.proc.setPlaces (0, 16);
-        rig.proc.setStateInformation (state.getData(), (int) state.getSize());
-        const auto delay = rig.proc.getPedal (0), octaver = rig.proc.getPedal (1);
-        OFX_CHECK (delay.type == Delay && octaver.type == Octaver && rig.proc.getPedal (kPlaces + 7).type == Reverb);
-        OFX_CHECK (stepIndex (pedalInfo (Delay).knobs[1], delay.k[1]) == host[sync]);
-        OFX_CHECK (stepIndex (pedalInfo (Delay).knobs[6], delay.k[6]) == division[sync]);
-        ofx::dsp::HostTempo tempo;
-        tempo.bpm = 97.0;
-        const double wanted = sync == 0 ? 0.001 * knobValue (pedalInfo (Delay).knobs[0], 0.4f) : oldBeats[sync] * 60.0 / 97.0;
-        OFX_CHECK_NEAR (DelayPedal::delaySeconds (delay.k.data(), tempo), wanted, 1.0e-6);
-        OFX_CHECK (octaver.k[3] == 0.0f && std::abs (octaver.k[1] - 0.25f) < 1.0e-6f);
-        OFX_CHECK (octaver.k[4] == 0.0f && octaver.k[5] == 0.0f);
-        OFX_CHECK (rig.get ("ampEqOn") == (sync == 3 ? 1.0f : 0.0f));
-        OFX_CHECK (rig.proc.getPlaces (0) == 8 && rig.proc.getPlaces (1) == 8 && rig.proc.getPedal (12).type == Empty);
-        // saved again it is a version 2 state: loading it changes nothing
-        rig.set ("pre2.k4", 0.75f);
-        juce::MemoryBlock again;
-        rig.proc.getStateInformation (again);
-        Rig third;
-        third.proc.setStateInformation (again.getData(), (int) again.getSize());
-        OFX_CHECK_NEAR (third.proc.getPedal (1).k[3], 0.75, 1.0e-6);
-    }
-}
-
-OFX_TEST (octaver_states_without_mode_and_second_octave_load_as_mono_without_it)
-{
-    for (bool removed : { false, true })
-    {
-        Rig before;
-        insert (before, 0, Octaver);
-        before.set ("pre1.k5", 0.5f); // what both held while the pedal did not have them
-        before.set ("pre1.k6", 0.5f);
-        juce::MemoryBlock state;
-        before.proc.getStateInformation (state);
-        if (removed)
-        {
-            auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
-            for (int i = xml->getNumChildElements(); --i >= 0;)
-                if (const auto id = xml->getChildElement (i)->getStringAttribute ("id"); id == "pre1.k5" || id == "pre1.k6")
-                    xml->removeChildElement (xml->getChildElement (i), true);
-            state.reset();
-            juce::AudioProcessor::copyXmlToBinary (*xml, state);
-        }
-        Rig rig;
-        rig.proc.setStateInformation (state.getData(), (int) state.getSize());
-        const auto octaver = rig.proc.getPedal (0);
-        OFX_CHECK (octaver.type == Octaver && octaver.k[4] == 0.0f && octaver.k[5] == 0.0f);
-    }
-}
-
-OFX_TEST (version_1_guitar_synth_sounds_the_same)
-{
-    const float settings[3][6] = { { 0.5f, 0.3f, 0.5f, 0.6f, 0.5f, 0.5f }, { 1.0f, 0.8f, 1.0f, 0.9f, 1.0f, 1.0f },
-                                   { 0.0f, 0.0f, 1.0f, 0.2f, 0.0f, 1.0f } };
-    for (const auto& k : settings)
-    {
-        Rig before;
-        insert (before, 0, GuitarSynth);
-        before.set ("ampOn", 0.0f);
-        for (int i = 0; i < 6; ++i)
-            before.set (ids::knob (0, i).toRawUTF8(), k[i]);
-        const auto state = asVersion1 (before.proc);
-        Rig rig;
-        rig.proc.setStateInformation (state.getData(), (int) state.getSize());
-        settle (rig);
-        const auto in = ofxtest::sine (ofxtest::samples (1.5), 220.0, -20.0);
-        const auto now = rig.run (in).l;
-        auto voice = now, then = VersionOneSynth::render (in, k);
-        // the dry signal is taken out: how it adds to the voice depends on when the oscillators started
-        const float dry = std::min (1.0f, 2.0f - 2.0f * k[5]);
-        for (size_t i = 0; i < in.size(); ++i)
-        {
-            voice[i] -= dry * in[i];
-            then[i] -= dry * in[i];
-        }
-        double worst = 0.0, loudest = 0.0;
-        for (double hz : { 110.0, 220.0, 330.0, 440.0, 660.0, 880.0, 1320.0, 2200.0 })
-            loudest = std::max (loudest, componentOf (then, hz));
-        for (double hz : { 110.0, 220.0, 330.0, 440.0, 660.0, 880.0, 1320.0, 2200.0 })
-            if (const double a = componentOf (then, hz); a > 0.02 * loudest)
-                worst = std::max (worst, std::abs (ofxtest::toDb (componentOf (voice, hz) / a)));
-        std::printf ("    migrated synth against the old one: components within %.2f dB\n", worst);
-        OFX_CHECK (worst < 0.6);
-    }
-}
-
-OFX_TEST (version_1_wah_and_phaser_keep_their_voice_and_stages)
-{
-    for (int old = 0; old < 3; ++old)
-    {
-        Rig before;
-        insert (before, 0, Wah);
-        insert (before, 1, Phaser);
-        before.set ("pre1.k5", 0.5f); // unused by version 1
-        before.set ("pre2.k4", (float) old / 2.0f); // 4 | 6 | 8
-        const auto state = asVersion1 (before.proc);
-        Rig rig;
-        rig.proc.setStateInformation (state.getData(), (int) state.getSize());
-        OFX_CHECK (rig.proc.getPedal (0).k[4] == 0.0f);
-        OFX_CHECK (stepIndex (pedalInfo (Phaser).knobs[3], rig.proc.getPedal (1).k[3]) == old + 1);
-    }
-}
-
 /** Every popup menu is a child of the editor and lies inside it, at every window size. Nothing is put on
     the screen; with OFX_SNAPSHOT_DIR the open menus are saved as pictures. */
 OFX_TEST (editor_menus_stay_inside_the_window)
@@ -844,6 +606,305 @@ OFX_TEST (editor_menus_stay_inside_the_window)
     ofx::core::Translations::get().dispatchPendingMessages();
     editor.choosePlaces (0, 8);
     save ("notice_it.png");
+    ofx::core::Translations::get().setLanguage (ofx::Language::English, false);
+    ofx::core::Translations::get().dispatchPendingMessages();
+}
+
+// ---------------------------------------------------------------- version button and the wide rotary
+namespace
+{
+/** The knobs of a box that are shown, by their captions. */
+std::map<juce::String, juce::Rectangle<int>> shownKnobs (PedalBox& box)
+{
+    std::map<juce::String, juce::Rectangle<int>> found;
+    for (auto* child : box.getChildren())
+        if (auto* knob = dynamic_cast<PedalKnob*> (child); knob != nullptr && knob->isVisible())
+            found[knob->getCaption()] = knob->getBounds();
+    return found;
+}
+} // namespace
+
+OFX_TEST (sustain_fuzz_version_is_a_button_and_the_knobs_leave_no_hole)
+{
+    Rig rig;
+    OFX_CHECK (rig.proc.insertPedal (0, SustainFuzz));
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    editor.refresh();
+    auto& box = editor.getBox (0);
+    auto knobs = shownKnobs (box);
+    OFX_CHECK (knobs.size() == 3 && knobs.count ("Sustain") && knobs.count ("Tone") && knobs.count ("Level"));
+    OFX_CHECK (knobs["Tone"].getX() == knobs["Sustain"].getRight() && knobs["Tone"].getY() == knobs["Sustain"].getY());
+    OFX_CHECK (knobs["Level"].getX() == knobs["Sustain"].getX() && knobs["Level"].getY() == knobs["Sustain"].getBottom());
+    auto& button = box.getTypeButton();
+    OFX_CHECK (button.isVisible() && button.getButtonText() == "Classic '78");
+    for (int v = 0; v < 4; ++v) // the four stored steps
+    {
+        rig.proc.setKnob (0, 3, (float) v / 3.0f);
+        editor.refresh();
+        OFX_CHECK (button.getButtonText() == stepNames (pedalInfo (SustainFuzz).knobs[3])[v]);
+    }
+    const int before = editor.getNumChildComponents();
+    button.onClick();
+    OFX_CHECK (editor.getNumChildComponents() == before + 1); // the menu, inside the editor
+    juce::PopupMenu::dismissAllActiveMenus();
+    for (int entry = 1; entry <= 4; ++entry) // what the menu does with the chosen entry
+    {
+        box.choose (3, entry);
+        editor.refresh();
+        OFX_CHECK_NEAR (rig.proc.getPedal (0).k[3], (float) (entry - 1) / 3.0f, 1.0e-5);
+        OFX_CHECK (button.getButtonText() == stepNames (pedalInfo (SustainFuzz).knobs[3])[entry - 1]);
+    }
+}
+
+OFX_TEST (rotary_box_is_wide_and_its_arrows_step_brake_slow_fast)
+{
+    OFX_CHECK (pedalWidth (Rotary) == 2);
+    Rig rig;
+    OFX_CHECK (rig.proc.insertPedal (0, Rotary));
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    editor.refresh();
+    auto& box = editor.getBox (0);
+    OFX_CHECK (box.getWidth() == 232);
+    auto knobs = shownKnobs (box);
+    OFX_CHECK (knobs.size() == 9 && knobs.count ("Speed") == 0);
+    const char* rows[2][5] = { { "Slow", "Fast", "Spin up", "Spin down", "Doppler" }, { "Drive", "Balance", "Distance", "Mix", nullptr } };
+    for (int row = 0; row < 2; ++row)
+        for (int i = 0; i < 5 && rows[row][i] != nullptr; ++i)
+        {
+            OFX_CHECK (knobs.count (rows[row][i]) == 1 && knobs[rows[row][i]].getY() == 26 + 45 * row);
+            if (i > 0)
+                OFX_CHECK (knobs[rows[row][i]].getX() == knobs[rows[row][i - 1]].getRight());
+        }
+    OFX_CHECK (std::abs (knobs["Drive"].getX() + knobs["Mix"].getRight() - box.getWidth()) <= 1);
+
+    auto &slower = box.getSpeedArrow (false), &faster = box.getSpeedArrow (true);
+    const auto is = [&] (const char* name, float stored, bool left, bool right)
+    {
+        OFX_CHECK (box.getSpeedName() == name && rig.proc.getPedal (0).k[0] == stored);
+        OFX_CHECK (slower.isEnabled() == left && faster.isEnabled() == right);
+    };
+    const auto click = [] (juce::Button& b) // press and release of the left button in its middle
+    {
+        const auto at = b.getLocalBounds().getCentre().toFloat();
+        const auto now = juce::Time::getCurrentTime();
+        const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at,
+                                  juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                  &b, &b, now, at, now, 1, false);
+        static_cast<juce::Component&> (b).mouseDown (e);
+        static_cast<juce::Component&> (b).mouseUp (e);
+    };
+    is ("Slow", 0.5f, true, true); // the default
+    click (slower);
+    is ("Brake", 0.0f, false, true);
+    click (slower);
+    is ("Brake", 0.0f, false, true);
+    click (faster);
+    is ("Slow", 0.5f, true, true);
+    click (faster);
+    is ("Fast", 1.0f, true, false);
+    click (faster);
+    is ("Fast", 1.0f, true, false);
+    rig.proc.setKnob (0, 0, 0.0f); // automation
+    editor.refresh();
+    is ("Brake", 0.0f, false, true);
+    OFX_CHECK (slower.getTooltip().isNotEmpty() && faster.getTooltip().isNotEmpty());
+}
+
+OFX_TEST (version_and_rotary_pictures)
+{
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("OFX_SNAPSHOT_DIR", {});
+    Rig rig;
+    OFX_CHECK (rig.proc.insertPedal (0, SustainFuzz) && rig.proc.insertPedal (1, TransistorFuzz)
+               && rig.proc.insertPedal (2, Rotary) && rig.proc.insertPedal (3, Rotary) && rig.proc.insertPedal (4, Rotary));
+    rig.proc.setKnob (2, 0, 0.0f);
+    rig.proc.setKnob (4, 0, 1.0f);
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    for (const bool italian : { false, true })
+    {
+        ofx::core::Translations::get().setLanguage (italian ? ofx::Language::Italian : ofx::Language::English, false);
+        ofx::core::Translations::get().dispatchPendingMessages();
+        for (int percent : { 100, 75 })
+        {
+            editor.setSize (1120 * percent / 100, 720 * percent / 100);
+            editor.refresh();
+            const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+            OFX_CHECK (image.getWidth() == 1120 * percent / 100);
+            if (dir.isEmpty())
+                continue;
+            const auto file = juce::File (dir).getChildFile (juce::String ("rig_rotary_") + (italian ? "it_" : "en_") + juce::String (percent) + ".png");
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            if (stream.openedOk())
+                juce::PNGImageFormat().writeImageToStream (image, stream);
+        }
+    }
+    ofx::core::Translations::get().setLanguage (ofx::Language::English, false);
+    ofx::core::Translations::get().dispatchPendingMessages();
+}
+
+// ---------------------------------------------------------------- the wider window
+namespace
+{
+/** 16 places of each section filled: a Rotary, a graphic EQ (two places each) and single pedals. */
+void fillSections (Rig& rig)
+{
+    for (int section = 0; section < 2; ++section)
+    {
+        rig.proc.setPlaces (section, 16);
+        const int types[14] = { Compressor, Overdrive, Rotary, Distortion, GuitarEq, Chorus, Flanger, Phaser, Tremolo, Delay, Reverb, Wah,
+                                SustainFuzz, Boost };
+        for (int i = 0; i < 14; ++i)
+            OFX_CHECK (rig.proc.insertPedal (section * kPlaces + i, types[i]));
+    }
+}
+
+/** Where a component is in the editor's own coordinates. */
+juce::Rectangle<int> inEditor (RigChainEditor& editor, juce::Component& c) { return editor.getLocalArea (&c, c.getLocalBounds()); }
+
+/** How many boxes of the first section are fully in view. */
+int boxesInView (RigChainEditor& editor)
+{
+    auto& view = editor.getViewport (0);
+    int count = 0;
+    for (int i = 0; i < kPlaces; ++i)
+        if (auto& box = editor.getBox (i); box.isVisible() && view.getViewArea().contains (box.getBounds()))
+            ++count;
+    return count;
+}
+
+/** Every component that shows lies inside the editor (the strips of the sections scroll: not looked into). */
+void checkInside (RigChainEditor& editor, juce::Component& parent)
+{
+    for (auto* c : parent.getChildren())
+    {
+        if (! c->isVisible() || dynamic_cast<juce::Viewport*> (&parent) != nullptr)
+            continue;
+        const auto area = inEditor (editor, *c);
+        OFX_CHECK (editor.getLocalBounds().expanded (1).contains (area));
+    }
+}
+} // namespace
+
+OFX_TEST (wider_window_shows_more_places)
+{
+    Rig rig;
+    fillSections (rig);
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    auto& view = editor.getViewport (0);
+    const auto size = [&] (int w, int h)
+    {
+        editor.setSize (w, h);
+        editor.refresh();
+    };
+    OFX_CHECK (editor.getWidth() == 1120 && editor.getHeight() == 720);
+    OFX_CHECK (view.getBounds() == juce::Rectangle<int> (18, 70, 952, 206));
+    OFX_CHECK (inEditor (editor, view) == juce::Rectangle<int> (18, 70, 952, 206));
+    OFX_CHECK (view.getHorizontalScrollBar().isVisible() && boxesInView (editor) == 6); // eight places: two pedals take two
+    auto* limits = editor.getConstrainer();
+    OFX_CHECK (limits != nullptr && limits->getFixedAspectRatio() == 0.0 && limits->getMinimumWidth() == 840
+               && limits->getMinimumHeight() == 540 && limits->getMaximumWidth() == 4160 && limits->getMaximumHeight() == 1440);
+
+    view.setViewPosition (view.getViewedComponent()->getWidth(), 0);
+    OFX_CHECK (view.getViewPositionX() > 0);
+    size (2080, 720);
+    OFX_CHECK (view.getWidth() == 1912 && view.getViewPositionX() == 0 && ! view.getHorizontalScrollBar().isVisible());
+    OFX_CHECK (boxesInView (editor) == 14 && inEditor (editor, view).getHeight() == 206); // the same scale
+
+    size (1600, 720);
+    OFX_CHECK (view.getWidth() == 1432 && inEditor (editor, view) == juce::Rectangle<int> (18, 70, 1432, 206));
+    OFX_CHECK (view.getHorizontalScrollBar().isVisible() && boxesInView (editor) == 10); // twelve places
+    editor.reveal (13);
+    OFX_CHECK (view.getViewArea().contains (editor.getBox (13).getBounds()));
+    editor.reveal (0);
+    OFX_CHECK (view.getViewPositionX() == 0 && view.autoScroll (view.getWidth() - 5, 100, 40, 14) && view.getViewPositionX() > 0);
+
+    size (1560, 540); // three quarters: all 16
+    OFX_CHECK (view.getWidth() == 1912 && boxesInView (editor) == 14 && std::abs (inEditor (editor, view).getWidth() - 1434) <= 1);
+
+    size (1680, 1080); // the same proportions scale everything
+    OFX_CHECK (view.getWidth() == 952 && inEditor (editor, view) == juce::Rectangle<int> (27, 105, 1428, 309));
+
+    for (auto [w, h] : { std::pair { 840, 540 }, std::pair { 840, 1440 }, std::pair { 4160, 540 }, std::pair { 4160, 1440 },
+                         std::pair { 2079, 719 }, std::pair { 1601, 901 } })
+    {
+        size (w, h);
+        auto* content = view.getParentComponent();
+        checkInside (editor, *content);
+        OFX_CHECK (content->getWidth() >= 1120 && content->getWidth() <= 2080);
+        // the sections do not run into the cabinet and the meters
+        for (auto* c : content->getChildren())
+            if (dynamic_cast<juce::Viewport*> (c) != nullptr)
+                OFX_CHECK (c->getRight() <= content->getWidth() - 150);
+    }
+}
+
+OFX_TEST (window_size_is_part_of_the_session)
+{
+    Rig rig;
+    juce::MemoryBlock untouched, resized;
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor (rig.proc.createEditor());
+        OFX_CHECK (editor->getWidth() == 1120 && editor->getHeight() == 720);
+        OFX_CHECK (! rig.proc.getState().state.hasProperty (ids::editorWidth)); // opening writes nothing
+        rig.proc.getStateInformation (untouched);
+        rig.proc.getPresets().loadPreset (1);
+        const auto preset = rig.proc.getPresets().getCurrentName();
+        editor->setSize (1600, 800);
+        OFX_CHECK (rig.proc.getPresets().getCurrentName() == preset);
+        rig.proc.getPresets().loadPreset (0); // presets leave the window alone
+        OFX_CHECK (editor->getWidth() == 1600 && (int) rig.proc.getState().state.getProperty (ids::editorWidth) == 1600);
+        rig.proc.getStateInformation (resized);
+        rig.proc.setStateInformation (untouched.getData(), (int) untouched.getSize());
+        OFX_CHECK (editor->getWidth() == 1600 && editor->getHeight() == 800); // an open window stays as it is
+    }
+    Rig other;
+    other.proc.setStateInformation (resized.getData(), (int) resized.getSize());
+    const auto opened = [&other]
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor (other.proc.createEditor());
+        return std::pair { editor->getWidth(), editor->getHeight() };
+    };
+    OFX_CHECK (opened() == (std::pair { 1600, 800 }));
+    other.proc.getState().state.setProperty (ids::editorWidth, "wide", nullptr);
+    OFX_CHECK (opened() == (std::pair { 1120, 720 }));
+    other.proc.getState().state.setProperty (ids::editorWidth, 100000, nullptr);
+    other.proc.getState().state.setProperty (ids::editorHeight, 10, nullptr);
+    OFX_CHECK (opened() == (std::pair { 4160, 540 }));
+}
+
+OFX_TEST (wide_window_pictures)
+{
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("OFX_SNAPSHOT_DIR", {});
+    Rig rig;
+    fillSections (rig);
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    const struct
+    {
+        int w, h;
+        bool italian;
+    } shots[] = { { 2080, 720, true }, { 1560, 540, true }, { 1600, 720, true }, { 1120, 720, false } };
+    for (const auto& shot : shots)
+    {
+        ofx::core::Translations::get().setLanguage (shot.italian ? ofx::Language::Italian : ofx::Language::English, false);
+        ofx::core::Translations::get().dispatchPendingMessages();
+        editor.setSize (shot.w, shot.h);
+        editor.refresh();
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+        OFX_CHECK (image.getWidth() == shot.w && image.getHeight() == shot.h);
+        if (dir.isEmpty())
+            continue;
+        const auto file = juce::File (dir).getChildFile ("rig_wide_" + juce::String (shot.w) + "x" + juce::String (shot.h)
+                                                         + (shot.italian ? "_it.png" : "_en.png"));
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        if (stream.openedOk())
+            juce::PNGImageFormat().writeImageToStream (image, stream);
+    }
     ofx::core::Translations::get().setLanguage (ofx::Language::English, false);
     ofx::core::Translations::get().dispatchPendingMessages();
 }

@@ -361,8 +361,6 @@ OFX_TEST (treble_booster_standard_is_the_former_one)
         k[1] = 0.3f;
         FormerTrebleBooster former;
         OFX_CHECK (run (TrebleBooster, k, in) == process (former, k, in));
-        k[3] = 0.5f; // an old state's untouched knob
-        OFX_CHECK (run (TrebleBooster, k, in) == process (former, k, in));
     }
 }
 

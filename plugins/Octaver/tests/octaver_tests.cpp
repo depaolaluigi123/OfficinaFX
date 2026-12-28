@@ -146,7 +146,129 @@ void click (juce::Component& target, juce::Point<float> at)
     target.mouseDown (mouse (target, at, at));
     target.mouseUp (mouse (target, at, at));
 }
+/** Share of the periods of `out` between two times (s) that are within 4 % of `hz`: upward crossings, with hysteresis. */
+double periodsAt (const Signal& out, double from, double to, double hz)
+{
+    double peak = 0.0;
+    for (int i = ofxtest::samples (from); i < ofxtest::samples (to); ++i)
+        peak = std::max (peak, (double) std::abs (out[(size_t) i]));
+    bool armed = false;
+    int last = -1, all = 0, right = 0;
+    for (int i = ofxtest::samples (from); i < ofxtest::samples (to); ++i)
+    {
+        if (out[(size_t) i] < -0.2 * peak)
+            armed = true;
+        else if (armed && out[(size_t) i] >= 0.0f)
+        {
+            armed = false;
+            if (last >= 0)
+            {
+                ++all;
+                right += std::abs (ofxtest::sampleRate() / (i - last) / hz - 1.0) < 0.04 ? 1 : 0;
+            }
+            last = i;
+        }
+    }
+    return all > 0 ? (double) right / all : 0.0;
+}
 } // namespace
+
+OFX_TEST (mono_sub_follows_short_bass_notes)
+{
+    // 0.2 s each, hardly a pause between them, the second harmonic stronger than the fundamental
+    const std::vector<double> notes { 55.0, 73.42, 49.0, 82.41, 61.74, 98.0, 65.41 };
+    Signal in;
+    for (double hz : notes)
+    {
+        const auto one = pluck (hz, { 0.5, 1.0, 0.5, 0.3 }, 0.21, 0.18);
+        in.insert (in.end(), one.begin(), one.end());
+    }
+    Rig<Plugin> rig;
+    only (rig, kSub1);
+    const auto out = rig.run (in).l;
+    for (size_t k = 1; k < notes.size(); ++k)
+    {
+        const double at = 0.21 * (double) k;
+        const double share = periodsAt (out, at + 0.085, at + 0.18, 0.5 * notes[k]);
+        std::printf ("    %6.2f Hz: %.2f of the sub periods right from 85 ms on\n", notes[k], share);
+        OFX_CHECK (share > 0.6);
+    }
+}
+
+OFX_TEST (mono_sub_changes_note_without_click)
+{
+    // a slur: the pitch changes with no new attack, the phase of the string goes on
+    Signal in ((size_t) ofxtest::samples (1.4), 0.0f);
+    double phase = 0.0;
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        const double t = (double) i / ofxtest::sampleRate();
+        phase += 2.0 * ofxtest::kTestPi * (t < 0.6 ? 82.41 : 110.0) / ofxtest::sampleRate();
+        in[i] = (float) (0.25 * std::min (1.0, t / 0.003) * (std::sin (phase) + 0.5 * std::sin (2.0 * phase)));
+    }
+    Rig<Plugin> rig;
+    only (rig, kSub1);
+    const auto out = rig.run (in).l;
+    double steady = 0.0, step = 0.0;
+    for (int i = ofxtest::samples (0.3); i < ofxtest::samples (1.35); ++i)
+    {
+        const double d = std::abs (out[(size_t) i] - out[(size_t) i - 1]);
+        step = std::max (step, d);
+        if (i < ofxtest::samples (0.6) || i > ofxtest::samples (1.0))
+            steady = std::max (steady, d);
+    }
+    const double share = periodsAt (out, 0.75, 1.35, 55.0);
+    std::printf ("    largest step %.4f, steady %.4f; %.2f of the new periods right\n", step, steady, share);
+    OFX_CHECK (step < 1.5 * steady);
+    OFX_CHECK (share > 0.9);
+}
+
+OFX_TEST (mono_sub_keeps_sounding_on_a_ringing_chord)
+{
+    // a note, then a chord left to ring: no clear pitch to follow, but the voice below must not go off
+    Signal in ((size_t) ofxtest::samples (4.5), 0.0f);
+    const double chord[] = { 110.0, 164.81, 220.0, 277.18, 329.63 };
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        const double t = (double) i / ofxtest::sampleRate();
+        double y = t < 0.5 ? 0.4 * std::sin (2.0 * ofxtest::kTestPi * 146.83 * t) : 0.0;
+        if (t >= 0.5)
+            for (double hz : chord)
+                for (int h = 1; h <= 3; ++h)
+                    y += 0.12 / h * std::exp (-(0.7 + 0.3 * h) * (t - 0.5)) * std::sin (2.0 * ofxtest::kTestPi * hz * h * (t - 0.5));
+        in[i] = (float) y;
+    }
+    Rig<Plugin> rig;
+    only (rig, kSub1);
+    const auto out = rig.run (in).l;
+    double worst = 0.0;
+    for (double at = 0.75; at < 4.2; at += 0.25)
+    {
+        const auto part = [&] (const Signal& x) {
+            return ofxtest::rmsDb (Signal (x.begin() + ofxtest::samples (at), x.begin() + ofxtest::samples (at + 0.25)));
+        };
+        worst = std::min (worst, part (out) - part (in));
+    }
+    std::printf ("    lowest level against the input %.1f dB\n", worst);
+    OFX_CHECK (worst > -20.0);
+}
+
+OFX_TEST (mono_sub_ends_with_the_note)
+{
+    for (double hz : { 41.2, 82.41, 196.0 })
+    {
+        const auto in = pluck (hz, { 0.6, 1.0, 0.6, 0.3 }, 1.0, 0.5);
+        Rig<Plugin> rig;
+        only (rig, kSub1);
+        const auto out = rig.run (in).l;
+        const auto part = [&] (double from, double to) {
+            return ofxtest::rmsDb (Signal (out.begin() + ofxtest::samples (from), out.begin() + ofxtest::samples (to)));
+        };
+        const double sounding = part (0.3, 0.5), after = part (0.65, 0.9);
+        std::printf ("    %6.2f Hz: sub %.1f dB, %.1f dB after the note\n", hz, sounding, after);
+        OFX_CHECK (after < sounding - 40.0);
+    }
+}
 
 OFX_TEST (follower_hears_notes_down_to_the_low_b)
 {

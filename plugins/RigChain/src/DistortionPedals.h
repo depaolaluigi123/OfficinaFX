@@ -118,7 +118,7 @@ class SustainFuzzPedal : public DrivePedal
 public:
     void setKnobs (const float* k, const dsp::HostTempo&) override
     {
-        const int wanted = stepIndex (pedalInfo (SustainFuzz).knobs[2], k[2]);
+        const int wanted = stepIndex (pedalInfo (SustainFuzz).knobs[3], k[3]);
         if (first)
             version = next = wanted;
         else
@@ -126,7 +126,7 @@ public:
         first = false;
         drive.set (dbGain (-10.0 + 30.0 * k[0]));
         tone.set (k[1]);
-        level.set (levelLaw (k[3]));
+        level.set (levelLaw (k[2]));
     }
 
 protected:

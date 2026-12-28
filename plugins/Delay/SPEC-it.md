@@ -71,8 +71,8 @@ usa `offset`), quindi un suono torna specchiato dopo 0 .. 2 lunghezze, in media 
 modulazione, ampiezza e ducking agiscono come sempre; in retroazione va il segnale rovesciato, perciò le ripetizioni
 successive alternano la direzione. Il cambio di lunghezza o dello switch è in dissolvenza di 30 ms (la lunghezza al
 contrario non scivola). Congela con al contrario: il loop continua a ricircolare in avanti, intatto, e l'uscita lo
-riproduce all'indietro una volta per periodo. Con `reverse` spento l'uscita è identica alla versione precedente. Le linee
-di ritardo sono lunghe il doppio di prima. Non è stato aggiunto alcun preset di fabbrica.
+riproduce all'indietro una volta per periodo. Con `reverse` spento questo motore non è usato. Le linee
+di ritardo contengono il doppio del tempo più lungo. Nessun preset di fabbrica lo usa.
 
 Test di Al contrario: un chirp torna specchiato al tempo impostato e sincronizzato (rispetto alla definizione a due
 grani), una rampa torna discendente, feedback limitato, congela, cambio senza click, altri motori invariati.

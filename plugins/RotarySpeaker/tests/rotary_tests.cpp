@@ -111,6 +111,14 @@ OFX_TEST (matches_the_pedal_at_its_settings)
     OFX_CHECK (l < -40.0 && r < -40.0);
 }
 
+OFX_TEST (speed_order_is_brake_slow_fast)
+{
+    Rig<Plugin> rig;
+    auto* speed = dynamic_cast<juce::AudioParameterChoice*> (rig.proc.getState().getParameter (ids::speed));
+    OFX_CHECK (speed != nullptr && speed->choices == juce::StringArray ({ "Brake", "Slow", "Fast" }));
+    OFX_CHECK (speed->getIndex() == kSlow && kBrake == 0 && kSlow == 1 && kFast == 2);
+}
+
 OFX_TEST (speeds_and_inertia)
 {
     Rig<Plugin> rig;

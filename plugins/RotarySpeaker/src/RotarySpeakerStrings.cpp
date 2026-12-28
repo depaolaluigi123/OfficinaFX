@@ -34,7 +34,7 @@ namespace
         { "l.drum", "DRUM", "TAMBURO" },
         { "choice.Slow", "Slow", "Lento" },
         { "choice.Fast", "Fast", "Veloce" },
-        { "choice.Brake", "Brake", "Fermo" },
+        { "choice.Brake", "Brake", "Freno" },
         { "choice.Mod wheel", "Mod wheel", "Ruota modulazione" },
         { "choice.Sustain pedal", "Sustain pedal", "Pedale sustain" },
         { "m.in", "IN", "IN" },

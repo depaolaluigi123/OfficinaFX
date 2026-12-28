@@ -93,8 +93,6 @@ private:
     void readKnobs (int position, float* k) const noexcept;
     void readAmpKnobs (float* k) const noexcept;
     void writePedal (int position, const PedalData&);
-    /** Sets the parameters added by version 2 so that a version 1 state sounds the same. */
-    void migrateFromVersion1();
     void writeSection (int first, const std::array<PedalData, kPlaces>&);
     void setParam (const juce::String& id, float realValue);
     void storeFile (const juce::Identifier&, const juce::File&);

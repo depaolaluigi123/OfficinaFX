@@ -19,7 +19,7 @@ public:
         split.setFrequency (0, 800.0);
         horn.prepare ((int) (0.004 * fs) + 8);
         drum.prepare ((int) (0.004 * fs) + 8);
-        for (auto* k : { &drive, &balance, &distance, &mix })
+        for (auto* k : { &drive, &balance, &distance, &mix, &doppler })
             k->prepare (fs);
         reset();
     }
@@ -28,25 +28,33 @@ public:
         split.reset();
         horn.reset();
         drum.reset();
-        for (auto* k : { &drive, &balance, &distance, &mix })
+        for (auto* k : { &drive, &balance, &distance, &mix, &doppler })
             k->reset();
         phase[0] = phase[1] = 0.0;
         speed[0] = speed[1] = -1.0;
     }
     void setKnobs (const float* k, const dsp::HostTempo&) override
     {
-        const int s = stepIndex (pedalInfo (Rotary).knobs[0], k[0]);
-        static constexpr double rates[3][2] = { { 0.8, 0.7 }, { 6.7, 5.7 }, { 0.0, 0.0 } };
-        target[0] = rates[s][0];
-        target[1] = rates[s][1];
-        drive.set (k[1]);
-        balance.set (k[2]);
-        distance.set (k[3]);
-        mix.set (k[4]);
+        const auto& info = pedalInfo (Rotary);
+        const auto value = [&info, k] (int i) { return (double) knobValue (info.knobs[i], k[i]); };
+        const int s = stepIndex (info.knobs[0], k[0]); // brake, slow, fast
+        target[0] = s == 1 ? value (1) : s == 2 ? value (2) : 0.0;
+        target[1] = target[0] * (s == 2 ? 5.7 / 6.7 : 0.7 / 0.8);
+        const double up = value (3), down = value (4);
+        for (int rotor = 0; rotor < 2; ++rotor)
+        {
+            const double slower = rotor == 0 ? 1.0 : 1.3 / 0.3; // the drum is heavier
+            rise[rotor] = 1.0 - std::exp (-1.0 / (up * slower * fs));
+            fall[rotor] = 1.0 - std::exp (-1.0 / (down * slower * fs));
+        }
+        doppler.set (value (5) * 0.01);
+        drive.set (k[6]);
+        balance.set (k[7]);
+        distance.set (k[8]);
+        mix.set (k[9]);
     }
     void process (float* l, float* r, int n) override
     {
-        const double inertia[2] = { 1.0 - std::exp (-1.0 / (0.3 * fs)), 1.0 - std::exp (-1.0 / (1.3 * fs)) };
         for (int i = 0; i < n; ++i)
         {
             const double g = 1.0 + 8.0 * drive.next() * 1.0;
@@ -54,12 +62,16 @@ public:
             split.process (std::tanh (0.5 * ((double) l[i] + r[i]) * g) / std::pow (g, 0.7), band);
             for (int k = 0; k < 2; ++k)
             {
-                speed[k] = speed[k] < 0.0 ? target[k] : speed[k] + inertia[k] * (target[k] - speed[k]);
+                speed[k] = speed[k] < 0.0 ? target[k] : speed[k] + (target[k] > speed[k] ? rise[k] : fall[k]) * (target[k] - speed[k]);
                 phase[k] += speed[k] / fs;
                 phase[k] -= std::floor (phase[k]);
             }
             const double bal = balance.next(), near = 1.0 - 0.6 * distance.next();
             const double high = std::min (1.0, 2.0 * bal), low = std::min (1.0, 2.0 * (1.0 - bal));
+            // the delay swings around a base that keeps the reading point behind the input
+            const double shift = doppler.next();
+            const double hornSwing = 0.00045 * near * shift, drumSwing = 0.00012 * near * shift;
+            const double hornBase = std::max (0.0008, hornSwing + 0.0002), drumBase = std::max (0.0008, drumSwing + 0.0002);
             horn.write (band[1]);
             drum.write (band[0]);
             double out[2];
@@ -67,8 +79,8 @@ public:
             {
                 const double a = juce::MathConstants<double>::twoPi * (phase[0] + 0.25 * c);
                 const double b = juce::MathConstants<double>::twoPi * (-phase[1] + 0.25 * c);
-                const double h = horn.read ((0.0008 + 0.00045 * near * std::sin (a)) * fs) * (1.0 - 0.6 * near * (0.5 - 0.5 * std::cos (a)));
-                const double d = drum.read ((0.0008 + 0.00012 * near * std::sin (b)) * fs) * (1.0 - 0.45 * near * (0.5 - 0.5 * std::cos (b)));
+                const double h = horn.read ((hornBase + hornSwing * std::sin (a)) * fs) * (1.0 - 0.6 * near * (0.5 - 0.5 * std::cos (a)));
+                const double d = drum.read ((drumBase + drumSwing * std::sin (b)) * fs) * (1.0 - 0.45 * near * (0.5 - 0.5 * std::cos (b)));
                 out[c] = 1.35 * (high * h + low * d);
             }
             horn.advance();
@@ -81,10 +93,10 @@ public:
     }
 
 private:
-    double fs = 44100.0, phase[2] = {}, speed[2] = { -1.0, -1.0 }, target[2] = {};
+    double fs = 44100.0, phase[2] = {}, speed[2] = { -1.0, -1.0 }, target[2] = {}, rise[2] = {}, fall[2] = {};
     dsp::Crossover split;
     dsp::FractionalDelay horn, drum;
-    Knob drive, balance, distance, mix;
+    Knob drive, balance, distance, mix, doppler;
 };
 
 class RingModPedal : public Pedal

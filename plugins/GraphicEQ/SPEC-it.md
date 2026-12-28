@@ -23,10 +23,6 @@ Equalizzatore grafico da 4 a 31 bande con frequenze modificabili. VST3, codice p
 
 La casella sotto ogni cursore mostra la frequenza: si trascina, si usa la rotella o si scrive il valore con il clic destro; il doppio clic torna alla predefinita. `Freq. predefinite` lo fa per tutte le bande. Scegliendo il numero di bande nell'editor si ripristinano anche le frequenze predefinite e i nuovi cursori vengono messi sulla curva disegnata dai vecchi. Cambiando `bands` dall'host (automazione) cambia solo la disposizione e le frequenze personalizzate restano.
 
-## Compatibilita'
-
-Sessioni e preset salvati prima dell'esistenza di `bands` si aprono con 30 bande alle frequenze ISO e suonano uguali. La corsa del guadagno delle bande era +-18 dB e ora e' +-48 dB: l'automazione gia' scritta per i guadagni delle bande e' salvata dall'host come frazione della corsa e va riscritta. Vale anche per l'automazione di `range`, che aveva due scelte.
-
 ## Note di implementazione
 
 - Ogni banda attiva e' un biquad a campana (doppia precisione, forma diretta II trasposta). Le bande a 0 dB sono saltate e il loro stato azzerato: un'impostazione piatta (bande a 0, scala o guadagni nulli, filtri spenti, uscita a 0 dB) e' un null esatto bit per bit.
@@ -41,4 +37,4 @@ I filtri a campana usano il progetto biquad condiviso adattato al prototipo anal
 
 ## Test
 
-Controlli condivisi a 44,1 e 96 kHz, piu': l'impostazione piatta e' un null esatto bit per bit in ogni modo di collegamento e di Q, risposta della banda contro la curva analitica, bande adiacenti a +6 dB con Q proporzionale con ondulazione combinata al massimo di 2 dB tra i centri (ogni coppia adiacente per ogni numero di bande e una fila completa di 30 bande fino a 8 kHz), la Q proporzionale si restringe col guadagno mentre la costante no, instradamento dei gruppi in Collegati, L/R e M/S, ogni gamma, scala e guadagno di uscita, poche bande e frequenze personalizzate contro la curva analitica, cambio del numero di bande che conserva la curva, sessioni senza `bands`, flatten, frequenze di taglio di passa-alto / passa-basso, cambi senza click, latenza zero.
+Controlli condivisi a 44,1 e 96 kHz, piu': l'impostazione piatta e' un null esatto bit per bit in ogni modo di collegamento e di Q, risposta della banda contro la curva analitica, bande adiacenti a +6 dB con Q proporzionale con ondulazione combinata al massimo di 2 dB tra i centri (ogni coppia adiacente per ogni numero di bande e una fila completa di 30 bande fino a 8 kHz), la Q proporzionale si restringe col guadagno mentre la costante no, instradamento dei gruppi in Collegati, L/R e M/S, ogni gamma, scala e guadagno di uscita, poche bande e frequenze personalizzate contro la curva analitica, cambio del numero di bande che conserva la curva, flatten, frequenze di taglio di passa-alto / passa-basso, cambi senza click, latenza zero.

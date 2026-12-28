@@ -16,7 +16,7 @@ namespace ofx::rotary
 {
 struct Params
 {
-    int speed = 0; ///< 0 slow, 1 fast, 2 brake
+    int speed = 1; ///< 0 brake, 1 slow, 2 fast (Speed in RotarySpeakerIds.h)
     double slowHz[2] { 0.8, 0.7 }, fastHz[2] { 6.7, 5.7 };   ///< horn, drum
     double accel[2] { 0.3, 1.3 }, decel[2] { 0.3, 1.3 };     ///< time constants (s)
     double crossover = 800.0, drive = 0.2, toneDb = 0.0, balance = 0.5, distance = 0.3, angleDeg = 90.0, width = 1.0,
@@ -166,7 +166,7 @@ private:
         {
             accelK[k] = 1.0 - std::exp (-1.0 / (p.accel[k] * fs));
             decelK[k] = 1.0 - std::exp (-1.0 / (p.decel[k] * fs));
-            target[k] = p.speed == 0 ? p.slowHz[k] : p.speed == 1 ? p.fastHz[k] : 0.0;
+            target[k] = p.speed == 1 ? p.slowHz[k] : p.speed == 2 ? p.fastHz[k] : 0.0;
         }
         const int lat = latency();
         for (int i = 0; i < n; ++i)

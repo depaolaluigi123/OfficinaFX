@@ -10,22 +10,18 @@ I pedali funzionano con entrambi gli strumenti. Drive per basso è fatto per il 
 
 ingresso -> `pre1`..`pre16` -> ampli -> `loop1`..`loop16` -> cassa -> uscita
 
-Ogni sezione mostra da 8 a 16 posti (8 di default, si scelgono con il pulsante POSTI). Ogni pedale occupa un posto, il Synth chitarra e i due EQ grafici due. Un numero più basso di quello che serve ai pedali viene rifiutato con un avviso che invita a rimuoverne prima qualcuno.
+Ogni sezione mostra da 8 a 16 posti (8 di default, si scelgono con il pulsante POSTI). Ogni pedale occupa un posto, il Synth chitarra, i due EQ grafici e il Rotante due. Un numero più basso di quello che serve ai pedali viene rifiutato con un avviso che invita a rimuoverne prima qualcuno.
 
 ## Parametri
 
 Id in `src/RigChainIds.h`. Valori predefiniti tra parentesi quadre.
 
-- Per ogni posto `<s>` (`pre1`..`pre16`, `loop1`..`loop16`): `<s>.type` [Vuoto], `<s>.on` [acceso], `<s>.k1`..`<s>.k26` 0..1 [0,5; un pedale inserito prende i valori predefiniti del suo tipo]. Il significato delle manopole dipende dal tipo (tabella sotto, `src/PedalDefs.cpp`). L'ordine dei tipi fa parte delle sessioni salvate: i tipi nuovi si aggiungono solo in coda. I parametri della versione 1 (posti 1..8, `k1`..`k6`, ampli) restano nel loro ordine; quelli nuovi seguono.
+- Per ogni posto `<s>` (`pre1`..`pre16`, `loop1`..`loop16`): `<s>.type` [Vuoto], `<s>.on` [acceso], `<s>.k1`..`<s>.k26` 0..1 [0,5; un pedale inserito prende i valori predefiniti del suo tipo]. Il significato delle manopole dipende dal tipo (tabella sotto, `src/PedalDefs.cpp`). L'ordine dei tipi fa parte delle sessioni salvate: i tipi nuovi si aggiungono solo in coda.
 - Ampli: `ampOn` [acceso], `ampGain` 0..10 [5], `ampEqOn` [spento], `ampBass`, `ampMid`, `ampTreble` (usati solo con `ampEqOn`; spento è piatto), `ampLevel` -20..+20 dB [0].
 - Più `mono` e il `bypass` dell'host.
-- Proprietà dello stato (non parametri, mai toccate dai preset): `rig_version` (2), `pre_places`, `loop_places`, `pre1_nam` .. `loop16_nam`, `amp_nam`, `cab_file` con i percorsi completi dei file. Un file mancante resta impostato ed è segnalato come mancante.
+- Proprietà dello stato (non parametri, mai toccate dai preset): `pre_places`, `loop_places`, `pre1_nam` .. `loop16_nam`, `amp_nam`, `cab_file` con i percorsi completi dei file, `editor_width`, `editor_height`. Un file mancante resta impostato ed è segnalato come mancante.
 
 Inserendo un pedale dall'editor lo si accende con le manopole predefinite. L'automazione del tipo da parte dell'host non cambia le manopole.
-
-## Stati salvati dalla versione 1
-
-Uno stato senza `rig_version` viene convertito al caricamento: 8 posti per sezione, manopole nuove ai valori predefiniti, EQ dell'ampli accesa solo se Bassi, Medi o Alti erano diversi da 5, Octaver senza ottava alta e in Mono, Delay con lo stesso tempo (la vecchia scelta di Sincro diventa Tap o Host più una Suddivisione), Phaser con lo stesso numero di stadi, Wah con la voce Moderna, Synth chitarra impostato per suonare come prima (onde quadre, un passa-basso, niente sustain né LFO), in Mono e con Ingresso Basso, Treble booster di tipo Standard. I preset utente salvati dalla versione 1 vengono caricati senza questa conversione, e l'automazione registrata per il vecchio Sincro del Delay, per gli Stadi del Phaser o per il filtro del Synth va ridisegnata. Gli stati di versione 2 salvati prima che il Synth avesse Modo e Ingresso si caricano in Mono con Ingresso Basso, e il loro Treble booster come Standard. Un Octaver salvato prima di avere Ott. +2 e Modo (entrambi a 0,5) si carica con Ott. +2 a 0 e in Mono.
 
 ## Pedali
 
@@ -39,7 +35,7 @@ Uno stato senza `rig_version` viene convertito al caricamento: 8 posti per sezio
 | Distorsore | Drive, Contorno, Tono, Livello |
 | Fuzz | Fuzz, Tono, Livello |
 | Wah | Modo Manuale / Auto / LFO, Posizione, Sensibilità/Velocità, Risonanza, Voce Moderna / Vintage. Moderna: picco 350..2200 Hz. Vintage: concentrata sui medi e vocale, 450..1500 Hz con più corsa al centro, picco più largo, un po' di corpo sotto, scura sopra |
-| Octaver | Ott. -1, Ott. -2, Diretto, Ott. +1 [0], Ott. +2 [0], Modo Mono/Poli [Mono] (il motore di Officina Octaver: in Poli le ottave basse seguono gli accordi; le ottave alte lo fanno sempre) |
+| Octaver | Modo Mono/Poli [Mono], Ott. -1, Ott. -2, Diretto, Ott. +1 [0], Ott. +2 [0] (il motore di Officina Octaver: in Poli le ottave basse seguono gli accordi; le ottave alte lo fanno sempre) |
 | Equalizzatore | Bassi, Medi, Frequenza medi 200..4000 Hz, Alti, Livello (+-15 dB) |
 | Chorus | Velocità, Profondità, Tono, Mix |
 | Flanger | Velocità, Profondità, Manuale, Feedback, Mix |
@@ -67,7 +63,7 @@ Altri pedali, per categoria del menu (gli id dei tipi seguono l'ordine di `Pedal
 | Drive trasparente | Guadagno [0,35], Alti (+-12 dB), Livello. Un percorso pulito a banda intera con accanto un clipper basso e arrotondato |
 | Drive grezzo | Drive, Tono (sposta un'enfasi sui medi 500 Hz..3,8 kHz), Voce Calda / Brillante, Livello. Le basse saturano meno dei medi |
 | Distors. grezzo | Drive, Fuoco 300..4000 Hz, Quantità (0 = banda intera), Livello. Clipping duro che pende verso una banda |
-| Fuzz sustain | Sustain, Tono, Versione Delta '70 / Ariete '73 / Classico '78 / Est '94, Livello. Due stadi di clipping morbido e una rete di tono con un avvallamento sui medi; sustain lungo, senza gate |
+| Fuzz sustain | Sustain, Tono, Livello, Versione Delta '70 / Ariete '73 / Classico '78 / Est '94 (la versione si sceglie da un pulsante con menu a sinistra del footswitch). Due stadi di clipping morbido e una rete di tono con un avvallamento sui medi; sustain lungo, senza gate |
 | Overdrive a valvola | Drive, Bassi (+-12 dB, 100 Hz), Alti (+-12 dB, 2,5 kHz), Bias (fredda e tagliata .. centrata .. calda e compressa), Livello, Valvola 12AX7 / 12AT7 / 12AY7 / 12AU7 / 5751 / 6SN7 [12AX7]. Uno stadio di guadagno a limitazione morbida dentro uno stadio a triodo con due metà; banda intera |
 | Fuzz a transistor | Fuzz, Bias (affamata con gate .. 5 .. verso la saturazione), Tono, Livello, Tipo AC128 (Germanio) / NKT275 (Germanio) / OC75 (Germanio) / BC108 (Silicio) / BC109 (Silicio) / 2N3904 (Silicio) [AC128]. Due stadi asimmetrici (tre per OC75) il cui punto di lavoro segue il livello; i tipi al germanio si puliscono di più quando il segnale cala |
 | High gain | Drive, Bassi, Medi, Freq. medi 250..2500 Hz, Alti (+-15 dB), Livello. Due clipper, 100 Hz prima, 7 kHz dopo |
@@ -91,7 +87,7 @@ Altri pedali, per categoria del menu (gli id dei tipi seguono l'ordine di `Pedal
 | Risonatore | Nota base, Accordo, Decadimento, Tono, Mix |
 | Synth chitarra | Due posti. Sub, Ottava, Voce (livelli); Onda Seno / Triang. / Dente sega / Quadra / Impulsi / Organo / Campana / Soffio; Onda sub Seno / Triang. / Dente sega / Quadra; Forma; Scordatura (fino a +-25 ct, un lato per parte); Filtro 60..12000 Hz, Tipo filtro Passa basso 12 / Passa basso 24 / Passa banda / Passa alto, Risonanza, Sensibilità (la pennata apre il filtro); Attacco 1..2000 ms, Sustain (0 segue la pennata, 100 tiene finché dura la nota), Rilascio 10..3000 ms; Glide 0..500 ms; Vel. LFO, Prof. LFO, LFO su Intonazione / Filtro / Forma / Volume; Mix (al 50 % entrambi a pieno livello). Modo Mono / Poli [Mono]; Ingresso Chitarra / Basso [Chitarra]. In Mono suona una nota alla volta; in Poli fino a 6 note (4 con Ingresso Basso) |
 | **Modulazione** | |
-| Rotante | Velocità Lento / Veloce / Freno, Drive, Bilanciamento, Distanza, Mix |
+| Rotante | Due posti. Velocità Freno / Lento / Veloce [Lento], scritta tra due frecce (la sinistra si ferma a Freno, la destra a Veloce); Lento 0,2..2 Hz [0,8], Veloce 3..10 Hz [6,7], Avvio e Frenata 0,05..5 s [0,3], Doppler 0..200 % [100], Drive, Bilanciamento, Distanza, Mix. Velocità e tempi sono quelli della tromba; il tamburo gira a 7/8 (lento) o 57/67 (veloce) della sua velocità e impiega 13/3 del tempo per arrivarci |
 | Ring modulator | Frequenza 20..4000 Hz, Tono, Velocità LFO, Profondità LFO, Mix |
 | Raddoppio | Scordatura 0..25 ct, Ritardo 5..100 ms, Feedback, Stereo, Mix. Voce sinistra in su, destra in giù |
 | Auto pan | Velocità, Sincro, Forma, Ampiezza. Potenza costante; identico bit per bit ad ampiezza 0 |
@@ -125,7 +121,7 @@ Altri pedali, per categoria del menu (gli id dei tipi seguono l'ordine di `Pedal
 
 ## Editor
 
-1120x720, ridimensionabile. Tre righe: prima dell'ampli, ampli, mandata / ritorno con la cassa. Il riquadro "+" apre il menu per categorie. Clic destro su un pedale: sposta a sinistra o a destra, sposta nell'altra sezione, sostituisci, rimuovi. I pedali si possono trascinare tra posti e sezioni. Una riga con più posti di quanti ne entrano scorre, e segue il pedale trascinato. POSTI accanto a ogni riga sceglie da 8 a 16. L'ampli ha un interruttore EQ (spento di default, con le manopole attenuate). Il riquadro del Synth chitarra è largo due posti. Il Delay ha il menu delle suddivisioni a sinistra del footswitch e TAP a destra. Ogni menu resta dentro la finestra. Treble booster, Fuzz a transistor e Overdrive a valvola hanno a sinistra del footswitch un pulsante per il transistor o la valvola. Gli EQ grafici mostrano i cursori con le frequenze sotto; una frequenza si cambia trascinando, con la rotella o scrivendola, e torna ad Auto con un doppio clic.
+1120x720 per una nuova istanza; la finestra si ridimensiona liberamente (da 840x540 a 4160x1440). La scala è la minore tra larghezza / 1120 e altezza / 720; la larghezza in più allarga le due sezioni dei pedali e l'ampli, fino a 2080 (tutti i 16 posti in vista senza scorrere), e oltre resta margine. La finestra non si ridimensiona mai da sola; la sua misura è salvata con la sessione (non è un parametro e non fa parte dei preset). Tre righe: prima dell'ampli, ampli, mandata / ritorno con la cassa. Il riquadro "+" apre il menu per categorie. Clic destro su un pedale: sposta a sinistra o a destra, sposta nell'altra sezione, sostituisci, rimuovi. I pedali si possono trascinare tra posti e sezioni. Una riga con più posti di quanti ne entrano scorre, e segue il pedale trascinato. POSTI accanto a ogni riga sceglie da 8 a 16. L'ampli ha un interruttore EQ (spento di default, con le manopole attenuate). Il riquadro del Synth chitarra è largo due posti, come quello del Rotante: sopra le cinque manopole del motore, sotto Drive, Bilanciamento, Distanza e Mix, poi la velocità con le sue frecce. Il Delay ha il menu delle suddivisioni a sinistra del footswitch e TAP a destra. Ogni menu resta dentro la finestra. Treble booster, Fuzz a transistor e Overdrive a valvola hanno a sinistra del footswitch un pulsante per il transistor o la valvola. Gli EQ grafici mostrano i cursori con le frequenze sotto; una frequenza si cambia trascinando, con la rotella o scrivendola, e torna ad Auto con un doppio clic.
 
 ## Preset
 

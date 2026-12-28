@@ -8,7 +8,7 @@ VST3 e LV2, Fx Modulation, mono/stereo.
 ## Parametri
 | Parametro | Intervallo | Predefinito |
 |---|---|---|
-| Velocità | Lento, Veloce, Fermo | Lento |
+| Velocità | Freno, Lento, Veloce | Lento |
 | Tromba lenta / veloce | 0,2..2 / 3..10 Hz | 0,8 / 6,7 |
 | Tamburo lento / veloce | 0,2..2 / 3..10 Hz | 0,7 / 5,7 |
 | Avvio / frenata tromba | 0,05..5 s | 0,3 |

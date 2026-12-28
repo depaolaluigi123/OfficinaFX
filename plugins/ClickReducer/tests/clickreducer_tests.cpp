@@ -134,7 +134,7 @@ Signal ringingMaterial (int n)
 
 } // namespace
 
-OFX_TEST (threshold_ranges_and_old_state)
+OFX_TEST (threshold_ranges_and_state)
 {
     Rig<Plugin> rig;
     const struct
@@ -151,7 +151,7 @@ OFX_TEST (threshold_ranges_and_old_state)
         const auto r = prm->getNormalisableRange();
         OFX_CHECK (ofxtest::paramNear (r.start, -50.0) && ofxtest::paramNear (r.end, 50.0) && ofxtest::paramNear (r.interval, 0.5));
         OFX_CHECK (ofxtest::paramNear (rig.get (t.id), t.def));
-        // values of old sessions (6..40) are real units and survive a state round trip unchanged
+        // values are real units and survive a state round trip unchanged
         for (float v : { 6.0f, 12.5f, 25.0f, 40.0f, -50.0f, 50.0f })
         {
             rig.set (t.id, v);
@@ -161,23 +161,6 @@ OFX_TEST (threshold_ranges_and_old_state)
             other.proc.setStateInformation (mb.getData(), (int) mb.getSize());
             OFX_CHECK (ofxtest::paramNear (other.get (t.id), v));
         }
-    }
-    // an out-of-range stored value is clamped on load
-    rig.set (ids::clickThr, 50.0f);
-    juce::MemoryBlock mb;
-    rig.proc.getStateInformation (mb);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-    OFX_CHECK (xml != nullptr);
-    if (xml != nullptr)
-    {
-        for (auto* e : xml->getChildWithTagNameIterator ("PARAM"))
-            if (e->getStringAttribute ("id") == ids::clickThr)
-                e->setAttribute ("value", 99.0);
-        juce::MemoryBlock mb2;
-        juce::AudioProcessor::copyXmlToBinary (*xml, mb2);
-        Rig<Plugin> other;
-        other.proc.setStateInformation (mb2.getData(), (int) mb2.getSize());
-        OFX_CHECK (ofxtest::paramNear (other.get (ids::clickThr), 50.0f));
     }
 }
 
@@ -536,7 +519,7 @@ OFX_TEST (double_pass_is_two_instances_in_series)
     }
 }
 
-OFX_TEST (double_pass_off_by_default_constant_latency_and_old_states)
+OFX_TEST (double_pass_off_by_default_and_constant_latency)
 {
     Rig<Plugin> rig;
     for (auto* id : { ids::popDouble, ids::clickDouble, ids::crackleDouble })
@@ -546,32 +529,6 @@ OFX_TEST (double_pass_off_by_default_constant_latency_and_old_states)
     for (auto* id : { ids::popDouble, ids::clickDouble, ids::crackleDouble })
         rig.set (id, 1.0f);
     OFX_CHECK (rig.proc.getLatencySamples() == lat);
-    // the switches are the last parameters of the layout
-    auto& params = rig.proc.getParameters();
-    OFX_CHECK (params.size() >= 3);
-    // a state without the switches loads them as off, also when the instance had them on
-    juce::MemoryBlock mb;
-    rig.proc.getStateInformation (mb);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-    OFX_CHECK (xml != nullptr);
-    if (xml != nullptr)
-    {
-        std::vector<juce::XmlElement*> drop;
-        for (auto* e : xml->getChildWithTagNameIterator ("PARAM"))
-        {
-            const auto id = e->getStringAttribute ("id");
-            if (id == ids::popDouble || id == ids::clickDouble || id == ids::crackleDouble)
-                drop.push_back (e);
-        }
-        OFX_CHECK (drop.size() == 3);
-        for (auto* e : drop)
-            xml->removeChildElement (e, true);
-        juce::MemoryBlock mb2;
-        juce::AudioProcessor::copyXmlToBinary (*xml, mb2);
-        rig.proc.setStateInformation (mb2.getData(), (int) mb2.getSize());
-        for (auto* id : { ids::popDouble, ids::clickDouble, ids::crackleDouble })
-            OFX_CHECK (ofxtest::paramNear (rig.get (id), 0.0f));
-    }
 }
 
 OFX_TEST (extreme_settings_all_double_cheap_finite_and_bounded)

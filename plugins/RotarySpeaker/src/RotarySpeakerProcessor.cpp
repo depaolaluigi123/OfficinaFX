@@ -24,7 +24,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RotaryProcessor::createLayou
         const juce::String u (unit);
         l.add (makeFloat (id, name, range, def, {}, decimals, [decimals, u] (float v, int) { return juce::String (v, decimals) + " " + u; }));
     };
-    l.add (makeChoice (i::speed, "Speed", { "Slow", "Fast", "Brake" }, kSlow));
+    l.add (makeChoice (i::speed, "Speed", { "Brake", "Slow", "Fast" }, kSlow));
     add (i::hornSlow, "Horn slow", logRange (0.2f, 2.0f), 0.8f, 2, "Hz");
     add (i::hornFast, "Horn fast", logRange (3.0f, 10.0f), 6.7f, 2, "Hz");
     add (i::drumSlow, "Drum slow", logRange (0.2f, 2.0f), 0.7f, 2, "Hz");

@@ -8,7 +8,7 @@ VST3 and LV2, Fx Modulation, mono/stereo.
 ## Parameters
 | Parameter | Range | Default |
 |---|---|---|
-| Speed | Slow, Fast, Brake | Slow |
+| Speed | Brake, Slow, Fast | Slow |
 | Horn slow / fast | 0.2..2 / 3..10 Hz | 0.8 / 6.7 |
 | Drum slow / fast | 0.2..2 / 3..10 Hz | 0.7 / 5.7 |
 | Horn spin up / down | 0.05..5 s | 0.3 |

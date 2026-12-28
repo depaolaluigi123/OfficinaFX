@@ -27,8 +27,7 @@ inline constexpr double kLevelOffsetDb = 21.0721;
 inline constexpr double kMaxReductionDb = 40.0;                          // at every setting of Reduction
 inline constexpr double kMinSlope = 0.57, kMaxSlope = 1.5;               // dB per dB, see slopeFor
 inline constexpr double kKneeHalfDb = 4.0;                              // the knee is 2 * this wide
-inline constexpr int kStateScale = 2;                                     // marker in the state: scale 1 had built-in profiles 33 dB lower
-inline constexpr double kBuiltInOffsetDb = 34.0;                         // built-in profiles sit this much above their old level
+inline constexpr double kBuiltInOffsetDb = 34.0;                         // level of the built-in profiles over their shapes
 // Noise-floor tracker (what is noise and what is sound, even under the line)
 inline constexpr double kTrackHopMs = 11.61, kTrackKeep = 0.75;          // slow follower: 25 % of the way per 11.61 ms
 inline constexpr int kTrackWindows = 8;                                  // sub-windows of the minimum

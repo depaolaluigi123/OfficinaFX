@@ -299,7 +299,7 @@ OFX_TEST (sustain_fuzz_versions)
     double table[4][8] = {}, notch[4] = {}, at[4] = {}, dist[4] = {}, loud[4] = {}, low[4] = {}, top[4] = {};
     for (int v = 0; v < 4; ++v)
     {
-        const auto k = with (SustainFuzz, { { 2, (float) v } });
+        const auto k = with (SustainFuzz, { { 3, (float) v } });
         const auto r = response (SustainFuzz, k);
         for (int b = 0; b < 8; ++b)
             table[v][b] = r.db (bands[b], 1.0);
@@ -349,19 +349,19 @@ OFX_TEST (sustain_fuzz_tone_sustain_and_aliasing)
 {
     for (int v = 0; v < 4; ++v)
     {
-        const auto dark = response (SustainFuzz, with (SustainFuzz, { { 1, 0.0f }, { 2, (float) v } })),
-                   thin = response (SustainFuzz, with (SustainFuzz, { { 1, 10.0f }, { 2, (float) v } }));
+        const auto dark = response (SustainFuzz, with (SustainFuzz, { { 1, 0.0f }, { 3, (float) v } })),
+                   thin = response (SustainFuzz, with (SustainFuzz, { { 1, 10.0f }, { 3, (float) v } }));
         const double tilt = (thin.db (3000.0) - thin.db (200.0)) - (dark.db (3000.0) - dark.db (200.0));
         // a note that loses 60 dB in 4 s: how long the fuzz stays within 6 dB of its first level
         Signal note = sine (3.0, 220.0, -20.0);
         for (size_t i = 0; i < note.size(); ++i)
             note[i] *= (float) std::pow (10.0, -3.0 * i / (4.0 * fs()));
-        const auto out = run (SustainFuzz, with (SustainFuzz, { { 0, 8.0f }, { 2, (float) v } }), note);
+        const auto out = run (SustainFuzz, with (SustainFuzz, { { 0, 8.0f }, { 3, (float) v } }), note);
         const double first = rms (out, 0.1, 0.2);
         double until = 0.2;
         while (until < 2.9 && toDb (rms (out, until, until + 0.05) / first) > -6.0)
             until += 0.05;
-        const double a = alias (SustainFuzz, with (SustainFuzz, { { 0, 10.0f }, { 1, 10.0f }, { 2, (float) v } }));
+        const double a = alias (SustainFuzz, with (SustainFuzz, { { 0, 10.0f }, { 1, 10.0f }, { 3, (float) v } }));
         std::printf ("    version %d: tone tilt %.1f dB, sustains %.2f s, aliasing %.1f dB\n", v, tilt, until, a);
         OFX_CHECK (tilt >= 15.0 && until >= 1.5 && a < -55.0);
     }
@@ -369,7 +369,7 @@ OFX_TEST (sustain_fuzz_tone_sustain_and_aliasing)
 
 OFX_TEST (version_and_voice_changes_do_not_click)
 {
-    for (const auto& c : { std::pair<int, int> { SustainFuzz, 2 }, std::pair<int, int> { RawDrive, 2 }, std::pair<int, int> { Wah, 4 } })
+    for (const auto& c : { std::pair<int, int> { SustainFuzz, 3 }, std::pair<int, int> { RawDrive, 2 }, std::pair<int, int> { Wah, 4 } })
     {
         auto pedal = createPedal (c.first);
         pedal->prepare (fs(), 128);
@@ -466,7 +466,6 @@ OFX_TEST (wah_voices)
             different += now[i] != before[i] ? 1 : 0;
         OFX_CHECK (different == 0);
     }
-    OFX_CHECK (stepIndex (pedalInfo (Wah).knobs[4], 0.5f) == 0); // what older states hold
 
     double at5k[2] = {}, level[2] = {};
     for (int v = 0; v < 2; ++v)

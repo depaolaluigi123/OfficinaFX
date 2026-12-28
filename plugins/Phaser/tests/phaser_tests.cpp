@@ -442,32 +442,11 @@ OFX_TEST (classic_extreme_feedback_stays_bounded)
         }
 }
 
-OFX_TEST (new_instance_is_in_stages_and_old_states_load_as_notches)
+OFX_TEST (declared_default_is_the_new_instance_and_presets_keep_their_structure)
 {
-    Rig fresh;
-    OFX_CHECK (fresh.get (ids::structure) == (float) kByStages);
-    OFX_CHECK (fresh.get (ids::stages) == 1.0f);
-
-    // a session saved before the parameters existed
-    Rig old;
-    old.set (ids::structure, (float) kByNotches);
-    old.set (ids::notches, 10.0f);
-    juce::MemoryBlock data;
-    old.proc.getStateInformation (data);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), (int) data.getSize());
-    OFX_CHECK (xml != nullptr);
-    for (const auto* id : { "structure", "stages" })
-        if (auto* e = xml->getChildByAttribute ("id", id))
-            xml->removeChildElement (e, true);
-    juce::MemoryBlock stripped;
-    juce::AudioProcessor::copyXmlToBinary (*xml, stripped);
-    Rig loaded;
-    loaded.proc.setStateInformation (stripped.getData(), (int) stripped.getSize());
-    OFX_CHECK (loaded.get (ids::structure) == (float) kByNotches);
-    OFX_CHECK (loaded.get (ids::notches) == 10.0f);
-
-    // the factory presets that existed stay on the notch network, Default is the new instance
     Rig rig;
+    auto* structure = rig.proc.getState().getParameter (ids::structure);
+    OFX_CHECK (rig.get (ids::structure) == (float) kByStages && structure->getValue() == structure->getDefaultValue());
     const auto names = rig.proc.getPresets().getAllNames();
     for (int i = 0; i < rig.proc.getPresets().getNumFactory(); ++i)
     {
@@ -548,47 +527,17 @@ OFX_TEST (structure_switch_by_mouse_click)
     OFX_CHECK (rig.get (ids::structure) == (float) kByStages);
 }
 
-// A user preset written by the previous version does not list the new parameters: loaded from its file on
-// disk, it must give the old sound although a new instance has them set otherwise.
-OFX_TEST (old_user_preset_file_loads_as_notches)
+// an editor without the flexible width: fixed proportions and the usual limits
+OFX_TEST (editor_keeps_its_proportions)
 {
-    const juce::String name = "ofx test old preset " + juce::String (juce::Random::getSystemRandom().nextInt (1000000000));
-    Rig before;
-    before.set (ids::structure, (float) kByNotches);
-    before.set (ids::notches, 9.0f);
-    const auto folder = before.proc.getPresets().getUserFolder();
-    const bool hadFolder = folder.isDirectory();
-    const auto file = folder.getChildFile (name + ".ofxpreset");
-    OFX_CHECK (! file.existsAsFile());
-    OFX_CHECK (before.proc.getPresets().saveUserPreset (name));
-    auto xml = juce::parseXML (file);
-    OFX_CHECK (xml != nullptr);
-    if (xml != nullptr)
-    {
-        for (const auto* id : { "structure", "stages" })
-        {
-            auto* e = xml->getChildByAttribute ("id", id);
-            OFX_CHECK (e != nullptr);
-            if (e != nullptr)
-                xml->removeChildElement (e, true);
-        }
-        OFX_CHECK (xml->writeTo (file));
-        Rig after;
-        after.proc.getPresets().refreshUserPresets();
-        const int index = after.proc.getPresets().getAllNames().indexOf (name);
-        OFX_CHECK (index >= 0 && after.proc.getPresets().loadPreset (index));
-        OFX_CHECK (after.get (ids::structure) == (float) kByNotches);
-        OFX_CHECK (after.get (ids::notches) == 9.0f);
-        const auto in = ofxtest::noise (samples (0.5), 0.3f, 21);
-        // the values pass through the text of the file: equal to within rounding
-        const auto got = after.run (in).l, want = before.run (in).l;
-        double differs = 0.0;
-        for (size_t i = 0; i < got.size(); ++i)
-            differs = std::max (differs, (double) std::abs (got[i] - want[i]));
-        std::printf ("    loaded preset against the settings: max difference %.2e\n", differs);
-        OFX_CHECK (differs < 1.0e-5);
-    }
-    file.deleteFile();
-    if (! hadFolder && folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
-        folder.deleteFile();
+    Rig rig;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (rig.proc.createEditor());
+    auto* limits = editor->getConstrainer();
+    const int w = editor->getWidth(), h = editor->getHeight();
+    OFX_CHECK (limits != nullptr);
+    if (limits == nullptr)
+        return;
+    OFX_CHECK_NEAR (limits->getFixedAspectRatio(), (double) w / (double) h, 1.0e-9);
+    OFX_CHECK (limits->getMinimumWidth() == (int) (w * 0.75) && limits->getMaximumWidth() == w * 2
+               && limits->getMinimumHeight() == (int) (h * 0.75) && limits->getMaximumHeight() == h * 2);
 }

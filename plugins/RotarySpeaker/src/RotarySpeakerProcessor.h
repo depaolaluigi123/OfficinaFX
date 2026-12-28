@@ -41,7 +41,7 @@ private:
     int midiSpeed = -1, lastParamSpeed = -1; // audio thread: the MIDI choice holds until the parameter moves
     bool pedalDown = false;
     std::atomic<float> rotorHz[2] {}, rotorPhase[2] {};
-    std::atomic<int> activeSpeed { 0 };
+    std::atomic<int> activeSpeed { 1 };
     core::PresetManager presets;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RotaryProcessor)

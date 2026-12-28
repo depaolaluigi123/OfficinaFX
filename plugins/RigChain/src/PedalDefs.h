@@ -45,7 +45,7 @@ struct PedalInfo
 
 /** Places of a section taken by a pedal of this type (an empty place takes one). */
 inline bool isSliderEq (int type) noexcept { return type == GuitarEq || type == BassEq; }
-inline int pedalWidth (int type) noexcept { return type == GuitarSynth || isSliderEq (type) ? 2 : 1; }
+inline int pedalWidth (int type) noexcept { return type == GuitarSynth || type == Rotary || isSliderEq (type) ? 2 : 1; }
 
 // ---- the two equalisers with sliders: k1..k10 band gains, k11..k20 band frequencies, then these
 namespace eq

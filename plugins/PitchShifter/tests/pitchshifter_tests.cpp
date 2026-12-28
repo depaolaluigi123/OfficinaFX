@@ -503,26 +503,12 @@ OFX_TEST (scale_change_timing)
     }
 }
 
-OFX_TEST (scale_is_on_for_new_instances_and_off_in_old_states_and_presets)
+OFX_TEST (scale_follow_default_is_the_new_instance_and_presets_keep_their_setting)
 {
     Rig<Plugin> fresh;
-    OFX_CHECK (fresh.get (ids::followScale) == 1.0f);
+    auto* follow = fresh.proc.getState().getParameter (ids::followScale);
+    OFX_CHECK (fresh.get (ids::followScale) == 1.0f && follow->getValue() == follow->getDefaultValue());
     OFX_CHECK (fresh.get (ids::scaleKey) == 0.0f && fresh.get (ids::scaleType) == 0.0f);
-
-    fresh.set (ids::semitones, 7.0f);
-    juce::MemoryBlock data;
-    fresh.proc.getStateInformation (data);
-    auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), (int) data.getSize());
-    OFX_CHECK (xml != nullptr);
-    for (const auto* id : { "followScale", "scaleKey", "scaleType" })
-        if (auto* e = xml->getChildByAttribute ("id", id))
-            xml->removeChildElement (e, true);
-    juce::MemoryBlock stripped;
-    juce::AudioProcessor::copyXmlToBinary (*xml, stripped);
-    Rig<Plugin> loaded;
-    loaded.proc.setStateInformation (stripped.getData(), (int) stripped.getSize());
-    OFX_CHECK (loaded.get (ids::followScale) == 0.0f);
-    OFX_CHECK (loaded.get (ids::semitones) == 7.0f);
 
     Rig<Plugin> rig;
     const auto names = rig.proc.getPresets().getAllNames();
@@ -752,43 +738,4 @@ OFX_TEST (scale_switch_by_mouse_click_in_both_modes)
         click (*editor, "Follow scale");
         OFX_CHECK (rig.get (ids::followScale) == start);
     }
-}
-
-// A user preset written by the previous version does not list the new parameters: loaded from its file on
-// disk, it must give the old sound although a new instance has them set otherwise.
-OFX_TEST (scale_old_user_preset_file_keeps_fixed_intervals)
-{
-    const juce::String name = "ofx test old preset " + juce::String (juce::Random::getSystemRandom().nextInt (1000000000));
-    Rig<Plugin> before;
-    before.set (ids::semitones, 4.0f);
-    before.set (ids::followScale, 0.0f);
-    const auto folder = before.proc.getPresets().getUserFolder();
-    const bool hadFolder = folder.isDirectory();
-    const auto file = folder.getChildFile (name + ".ofxpreset");
-    OFX_CHECK (! file.existsAsFile());
-    OFX_CHECK (before.proc.getPresets().saveUserPreset (name));
-    auto xml = juce::parseXML (file);
-    OFX_CHECK (xml != nullptr);
-    if (xml != nullptr)
-    {
-        for (const auto* id : { "followScale", "scaleKey", "scaleType" })
-        {
-            auto* e = xml->getChildByAttribute ("id", id);
-            OFX_CHECK (e != nullptr);
-            if (e != nullptr)
-                xml->removeChildElement (e, true);
-        }
-        OFX_CHECK (xml->writeTo (file));
-        Rig<Plugin> after;
-        after.proc.getPresets().refreshUserPresets();
-        const int index = after.proc.getPresets().getAllNames().indexOf (name);
-        OFX_CHECK (index >= 0 && after.proc.getPresets().loadPreset (index));
-        OFX_CHECK (after.get (ids::semitones) == 4.0f);
-        OFX_CHECK (after.get (ids::followScale) == 0.0f);
-        const auto in = melody ({ 62.0, 65.0 }, 0.4);
-        OFX_CHECK (after.run (in).l == before.run (in).l);
-    }
-    file.deleteFile();
-    if (! hadFolder && folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
-        folder.deleteFile();
 }

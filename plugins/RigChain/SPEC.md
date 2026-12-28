@@ -10,22 +10,18 @@ The pedals work with both instruments. Bass Drive is made for bass (the clean lo
 
 input -> `pre1`..`pre16` -> amp -> `loop1`..`loop16` -> cabinet -> output
 
-Each section shows 8 to 16 places (8 by default, chosen with its PLACES button). Every pedal takes one place, the Guitar Synth and the two graphic EQ pedals two. A smaller number than the pedals need is refused with a notice that asks to remove some first.
+Each section shows 8 to 16 places (8 by default, chosen with its PLACES button). Every pedal takes one place, the Guitar Synth, the two graphic EQ pedals and the Rotary two. A smaller number than the pedals need is refused with a notice that asks to remove some first.
 
 ## Parameters
 
 Ids in `src/RigChainIds.h`. Defaults in brackets.
 
-- For every place `<s>` (`pre1`..`pre16`, `loop1`..`loop16`): `<s>.type` [Empty], `<s>.on` [on], `<s>.k1`..`<s>.k26` 0..1 [0.5; an inserted pedal gets the defaults of its type]. The meaning of the knobs depends on the type (table below, `src/PedalDefs.cpp`). The order of the types is part of saved sessions: new types are only appended. The parameters of version 1 (places 1..8, `k1`..`k6`, the amp) keep their order; the newer ones follow.
+- For every place `<s>` (`pre1`..`pre16`, `loop1`..`loop16`): `<s>.type` [Empty], `<s>.on` [on], `<s>.k1`..`<s>.k26` 0..1 [0.5; an inserted pedal gets the defaults of its type]. The meaning of the knobs depends on the type (table below, `src/PedalDefs.cpp`). The order of the types is part of saved sessions: new types are only appended.
 - Amp: `ampOn` [on], `ampGain` 0..10 [5], `ampEqOn` [off], `ampBass`, `ampMid`, `ampTreble` (used only with `ampEqOn`; off is flat), `ampLevel` -20..+20 dB [0].
 - Plus `mono` and the host `bypass`.
-- State properties (not parameters, never touched by presets): `rig_version` (2), `pre_places`, `loop_places`, `pre1_nam` .. `loop16_nam`, `amp_nam`, `cab_file` with the full file paths. A missing file stays set and is shown as missing.
+- State properties (not parameters, never touched by presets): `pre_places`, `loop_places`, `pre1_nam` .. `loop16_nam`, `amp_nam`, `cab_file` with the full file paths, `editor_width`, `editor_height`. A missing file stays set and is shown as missing.
 
 Inserting a pedal in the editor switches it on and sets its default knobs. Host automation of a type does not change the knobs.
-
-## States saved by version 1
-
-A state without `rig_version` is converted when it is loaded: 8 places per section, new knobs at their defaults, amp EQ on only if Bass, Mid or Treble were away from 5, Octaver with no upper octave and in Mono, Delay with the same time (old Sync choice becomes Tap or Host plus a Division), Phaser with the same number of stages, Wah with the Modern voice, Guitar Synth set to sound as before (square waves, one low-pass, no sustain or LFO, Mono, Input Bass), Treble Booster with the Standard type. User preset files saved by version 1 are loaded without this conversion, and host automation recorded for the old Delay Sync, Phaser Stages or filter of the Guitar Synth has to be drawn again. States of version 2 saved before the synth had Mode and Input load as Mono with Input Bass, and the Treble Booster of those states as Standard. An Octaver saved before it had Oct +2 and Mode (both at 0.5) loads with Oct +2 at 0 and Mono.
 
 ## Pedals
 
@@ -39,7 +35,7 @@ A state without `rig_version` is converted when it is loaded: 8 places per secti
 | Distortion | Drive, Contour, Tone, Level |
 | Fuzz | Fuzz, Tone, Level |
 | Wah | Mode Manual / Auto / LFO, Position, Sens/Rate, Resonance, Voice Modern / Vintage. Modern: peak 350..2200 Hz. Vintage: mid focused and vowel like, 450..1500 Hz with more of the travel around the middle, broader peak, some body below, dark above |
-| Octaver | Oct -1, Oct -2, Direct, Oct +1 [0], Oct +2 [0], Mode Mono/Poly [Mono] (the engine of Officina Octaver: in Poly the octaves below work on chords; the octaves above always do) |
+| Octaver | Mode Mono/Poly [Mono], Oct -1, Oct -2, Direct, Oct +1 [0], Oct +2 [0] (the engine of Officina Octaver: in Poly the octaves below work on chords; the octaves above always do) |
 | Equalizer | Low, Mid, Mid Freq 200..4000 Hz, High, Level (+-15 dB) |
 | Chorus | Rate, Depth, Tone, Mix |
 | Flanger | Rate, Depth, Manual, Feedback, Mix |
@@ -67,7 +63,7 @@ More pedals, by menu category (type ids follow the order of `PedalType`, after N
 | Clear Drive | Gain [0.35], Treble (+-12 dB), Level. A clean full range path with a low, rounded clipper beside it |
 | Raw Drive | Drive, Tone (moves a mid emphasis 500 Hz..3.8 kHz), Voice Warm / Bright, Level. Lows driven less than mids |
 | Raw Distortion | Drive, Focus 300..4000 Hz, Amount (0 = full range), Level. Hard clipping leaning on one band |
-| Sustain Fuzz | Sustain, Tone, Version Delta '70 / Aries '73 / Classic '78 / East '94, Level. Two soft clipping stages and a tone network with a dip in the middle; long sustain, no gate |
+| Sustain Fuzz | Sustain, Tone, Level, Version Delta '70 / Aries '73 / Classic '78 / East '94 (chosen from a menu button left of the footswitch). Two soft clipping stages and a tone network with a dip in the middle; long sustain, no gate |
 | Tube Overdrive | Drive, Bass (+-12 dB, 100 Hz), Treble (+-12 dB, 2.5 kHz), Bias (cold and gated .. centred .. hot and compressed), Level, Tube 12AX7 / 12AT7 / 12AY7 / 12AU7 / 5751 / 6SN7 [12AX7]. A softly limited gain stage into a two half triode stage; full range |
 | Transistor Fuzz | Fuzz, Bias (starved and gated .. 5 .. towards saturation), Tone, Level, Type AC128 (Germanium) / NKT275 (Germanium) / OC75 (Germanium) / BC108 (Silicon) / BC109 (Silicon) / 2N3904 (Silicon) [AC128]. Two asymmetric stages (three for OC75) whose operating point follows the level; germanium types clean up more as the input drops |
 | High Gain | Drive, Low, Mid, Mid Freq 250..2500 Hz, High (+-15 dB), Level. Two clippers, 100 Hz before, 7 kHz after |
@@ -91,7 +87,7 @@ More pedals, by menu category (type ids follow the order of `PedalType`, after N
 | Resonator | Root, Chord, Decay, Tone, Mix |
 | Guitar Synth | Two places. Sub, Octave, Voice (levels); Wave Sine / Triangle / Saw / Square / Pulse / Organ / Bell / Breath; Sub wave Sine / Triangle / Saw / Square; Shape; Detune (up to +-25 ct, one side each way); Filter 60..12000 Hz, Filter type Low-pass 12 / Low-pass 24 / Band-pass / High-pass, Resonance, Sensitivity (picking opens the filter); Attack 1..2000 ms, Sustain (0 follows the picking, 100 holds while the note lasts), Release 10..3000 ms; Glide 0..500 ms; LFO Rate, LFO Depth, LFO target Pitch / Filter / Shape / Volume; Mix (both at full level at 50 %); Mode Mono / Poly [Mono]; Input Guitar / Bass [Guitar]. Mono plays one note at a time; Poly up to 6 notes (4 with Input Bass) |
 | **Modulation** | |
-| Rotary | Speed Slow / Fast / Brake, Drive, Balance, Distance, Mix |
+| Rotary | Two places. Speed Brake / Slow / Fast [Slow], named between two arrows (the left one stops at Brake, the right one at Fast); Slow 0.2..2 Hz [0.8], Fast 3..10 Hz [6.7], Spin up and Spin down 0.05..5 s [0.3], Doppler 0..200 % [100], Drive, Balance, Distance, Mix. Speeds and times are those of the horn; the drum turns at 7/8 (slow) or 57/67 (fast) of its speed and takes 13/3 as long to get there |
 | Ring Modulator | Frequency 20..4000 Hz, Tone, LFO Rate, LFO Depth, Mix |
 | Doubler | Detune 0..25 ct, Delay 5..100 ms, Feedback, Stereo, Mix. Left voice up, right voice down |
 | Auto Pan | Rate, Sync, Shape, Width. Constant power; bit exact at width 0 |
@@ -125,7 +121,7 @@ The sum of the drive pedals (oversampler), the models running at another rate th
 
 ## Editor
 
-1120x720, resizable. Three rows: before the amp, amp, send / return with the cabinet. A "+" box opens the menu by category. Right click on a pedal: move left or right, move to the other section, replace, remove. Pedals can be dragged between places and sections. A row with more places than fit scrolls, and follows a pedal being dragged. PLACES beside each row chooses 8..16. The amp has an EQ switch (off by default, its knobs dimmed). The Guitar Synth box is two places wide. The Delay has a division menu left of its footswitch and TAP on the right. Treble Booster, Transistor Fuzz and Tube Overdrive have a button for the transistor or tube left of the footswitch. The graphic EQ pedals show their sliders with the frequencies below; a frequency is changed by dragging, the wheel or typing, and set to Auto by a double click. Every menu stays inside the window.
+1120x720 for a new instance; the window resizes freely (840x540 to 4160x1440). The scale is the smaller of width / 1120 and height / 720; width left over widens the two pedal sections and the amp, up to 2080 (all 16 places in view without scrolling), and anything beyond is margin. The window never resizes by itself; its size is kept with the session (not a parameter, not part of presets). Three rows: before the amp, amp, send / return with the cabinet. A "+" box opens the menu by category. Right click on a pedal: move left or right, move to the other section, replace, remove. Pedals can be dragged between places and sections. A row with more places than fit scrolls, and follows a pedal being dragged. PLACES beside each row chooses 8..16. The amp has an EQ switch (off by default, its knobs dimmed). The Guitar Synth box is two places wide, and so is the Rotary box: the five motor knobs above, Drive, Balance, Distance and Mix below them, then the speed with its arrows. The Delay has a division menu left of its footswitch and TAP on the right. Treble Booster, Transistor Fuzz and Tube Overdrive have a button for the transistor or tube left of the footswitch. The graphic EQ pedals show their sliders with the frequencies below; a frequency is changed by dragging, the wheel or typing, and set to Auto by a double click. Every menu stays inside the window.
 
 ## Presets
 

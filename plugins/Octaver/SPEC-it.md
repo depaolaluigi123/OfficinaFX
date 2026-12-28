@@ -21,8 +21,11 @@ Preset: Default, Chord Organ, Deep Synth Bass, Octave Shine.
 ## DSP
 Mono: la nota viene seguita e un divisore ne inverte la polarità un periodo sì e uno no (una nota alla volta); un inseguitore
 di note (l'intonazione su finestre da 22 a 80 ms, fino al Si grave del basso a cinque corde) regola i filtri del divisore e,
-una volta sentita la nota, temporizza le commutazioni sulla sua fondamentale, così armoniche forti e code non spostano
-l'ottava. Subito dopo un attacco decidono i soli passaggi per lo zero, quindi nulla è ritardato. Il pedale della Rig Chain usa
+sentita la nota, il suo periodo comanda la commutazione: un passaggio per lo zero della fondamentale vicino all'istante
+previsto mantiene la fase della corda, uno lontano viene ignorato, e se non ne arriva nessuno la polarità si inverte
+all'istante previsto in 4 ms, poi si sposta a poco a poco verso la corda. Così armoniche forti, note brevi o sovrapposte
+e il decadimento non spostano l'ottava. Subito dopo un attacco decidono i soli passaggi per lo zero, quindi nulla è
+ritardato. Una nota non più sentita che si spegne in fretta chiude le voci sotto; un suono che continua senza altezza chiara (un accordo) le mantiene. Il pedale della Rig Chain usa
 questo stesso motore. Poly: un banco di 81 filtri complessi (da 25 Hz); la fase di ogni banda viene dimezzata
 per le ottave sotto, così gli accordi restano accordi. Le ottave sopra vengono dallo stesso banco (fase raddoppiata).
 

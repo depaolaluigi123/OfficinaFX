@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PhaserProcessor::createLayou
     layout.add (makeBool (i::pause, "Pause", false));
     // Declared as the notch network, so that a session or user preset saved without it keeps its sound; the
     // constructor selects the stages for a new instance.
-    layout.add (makeChoice (i::structure, "Structure", { "Stages", "Notches" }, kByNotches));
+    layout.add (makeChoice (i::structure, "Structure", { "Stages", "Notches" }, kByStages));
     layout.add (makeChoice (i::stages, "Stages", { "2", "4", "6", "8" }, 1));
     return layout;
 }
@@ -88,7 +88,6 @@ PhaserProcessor::PhaserProcessor()
     monoP = get (i::mono);
     structureP = get (i::structure);
     stagesP = get (i::stages);
-    apvts.getParameter (i::structure)->setValueNotifyingHost (0.0f);
 }
 
 juce::AudioProcessorEditor* PhaserProcessor::createEditor()

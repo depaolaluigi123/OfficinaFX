@@ -10,7 +10,7 @@ namespace
 {
 const juce::Colour kAccent { 0xffc9a25e };
 constexpr int kPreY = 70, kLoopY = 482, kBoxX = 18, kBoxStep = 120;
-constexpr int kViewW = 8 * kBoxStep - 8, kScrollBar = 5; // eight boxes fill the panel exactly
+constexpr int kViewW = 8 * kBoxStep - 8, kScrollBar = 5; // eight boxes fill the panel exactly at the base width
 
 void setFileState (gui::FilePicker& picker, const juce::File& file, rig::SlotStatus status)
 {
@@ -26,24 +26,25 @@ void RigChainEditor::Flow::paint (juce::Graphics& g)
     // before the amp -> (down, back) -> amp -> (down, back) -> send / return -> cabinet
     juce::Path p;
     const float pre = kPreY + 100.0f, loop = kLoopY + 100.0f, amp = 362.0f;
+    const float extra = (float) (getWidth() - kBaseWidth), right = 976.0f + extra;
     p.startNewSubPath (4.0f, pre);
-    p.lineTo (976.0f, pre);
-    p.lineTo (976.0f, 284.0f);
+    p.lineTo (right, pre);
+    p.lineTo (right, 284.0f);
     p.lineTo (4.0f, 284.0f);
     p.lineTo (4.0f, amp);
     p.lineTo (46.0f, amp); // the amp row: only between its controls, not across them
-    for (auto [from, to] : { std::pair { 104.0f, 136.0f }, std::pair { 498.0f, 524.0f }, std::pair { 952.0f, 976.0f } })
+    for (auto [from, to] : { std::pair { 104.0f, 136.0f }, std::pair { 498.0f + extra, 524.0f + extra }, std::pair { 952.0f + extra, right } })
     {
         p.startNewSubPath (from, amp);
         p.lineTo (to, amp);
     }
-    p.lineTo (976.0f, 440.0f);
+    p.lineTo (right, 440.0f);
     p.lineTo (4.0f, 440.0f);
     p.lineTo (4.0f, loop);
-    p.lineTo (990.0f, loop);
+    p.lineTo (990.0f + extra, loop);
     g.setColour (kAccent.withAlpha (0.75f));
     g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved));
-    for (auto at : { juce::Point<float> (500.0f, 284.0f), juce::Point<float> (500.0f, 440.0f) })
+    for (auto at : { juce::Point<float> (500.0f + extra * 0.5f, 284.0f), juce::Point<float> (500.0f + extra * 0.5f, 440.0f) })
     {
         juce::Path head; // pointing left: the way back to the start of the next row
         head.addTriangle (at.x - 7.0f, at.y, at.x + 3.0f, at.y - 5.0f, at.x + 3.0f, at.y + 5.0f);
@@ -131,7 +132,7 @@ bool RigChainEditor::Notice::keyPressed (const juce::KeyPress& key)
 }
 
 RigChainEditor::RigChainEditor (RigChainProcessor& p)
-    : OfxEditorBase (p, 1120, 720),
+    : OfxEditorBase (p, kBaseWidth, 720, kMaxWidth),
       proc (p),
       header (p.getState(), p.getPresets(), "Rig Chain", kAccent),
       prePanel ("rig.panel.pre", kAccent),
@@ -146,15 +147,9 @@ RigChainEditor::RigChainEditor (RigChainProcessor& p)
       outMeter (OfxMeter::Kind::Level, 2, "rig.out")
 {
     content.addAndMakeVisible (header);
-    header.setBounds (0, 0, 1120, 40);
-    prePanel.setBounds (10, 46, 960, 230);
-    ampPanel.setBounds (10, 292, 960, 140);
-    loopPanel.setBounds (10, 458, 960, 230);
-    cabPanel.setBounds (984, 458, 128, 230);
     for (auto* c : { &prePanel, &ampPanel, &loopPanel, &cabPanel })
         content.addAndMakeVisible (*c);
     content.addAndMakeVisible (flow);
-    flow.setBounds (0, 0, 1120, 720);
 
     for (int s = 0; s < 2; ++s)
     {
@@ -164,16 +159,11 @@ RigChainEditor::RigChainEditor (RigChainProcessor& p)
         row.view.setScrollBarsShown (false, true);
         row.view.setScrollBarThickness (kScrollBar);
         content.addAndMakeVisible (row.view);
-        row.view.setBounds (kBoxX, s == 0 ? kPreY : kLoopY, kViewW, 200 + kScrollBar + 1);
-
-        const int titleY = (s == 0 ? prePanel : loopPanel).getY() + 3;
         row.caption.setFont (juce::Font (11.0f, juce::Font::bold));
         row.caption.setColour (juce::Label::textColourId, textDim);
         row.caption.setJustificationType (juce::Justification::centredRight);
         content.addAndMakeVisible (row.caption);
-        row.caption.setBounds (806, titleY, 120, 18);
         content.addAndMakeVisible (row.places);
-        row.places.setBounds (928, titleY, 34, 18);
         row.places.onClick = [this, s] { showPlacesMenu (s); };
     }
     for (int i = 0; i < kPositions; ++i)
@@ -188,7 +178,6 @@ RigChainEditor::RigChainEditor (RigChainProcessor& p)
     ampPower.setBounds (47, 334, 56, 56);
     ampPower.setTooltip (tr ("rig.amp.on"));
     content.addAndMakeVisible (ampPicker);
-    ampPicker.setBounds (136, 344, 362, 30);
     ampPicker.setExtensions ({ "nam" });
     ampPicker.setClearable (true);
     ampPicker.onFileChosen = [this] (const juce::File& f) { proc.setAmpFile (f); refresh(); };
@@ -199,27 +188,20 @@ RigChainEditor::RigChainEditor (RigChainProcessor& p)
     {
         ampKnobs.push_back (std::make_unique<OfxKnob> (p.getState(), knobIds[i], keys[i], kAccent));
         content.addAndMakeVisible (*ampKnobs.back());
-        ampKnobs.back()->setBounds (522 + i * 88, 312, 80, 114);
     }
 
     content.addAndMakeVisible (ampEq);
-    ampEq.setBounds (710, 292, 58, 20); // above the mid knob
     content.addChildComponent (notice);
-    notice.setBounds (0, 0, 1120, 720);
 
     content.addAndMakeVisible (inMeter);
-    inMeter.setBounds (1020, 70, 56, 200);
     content.addAndMakeVisible (outMeter);
-    outMeter.setBounds (1020, 296, 56, 136);
 
     content.addAndMakeVisible (cabPicker);
-    cabPicker.setBounds (992, 556, 112, 30);
     cabPicker.setExtensions ({ "wav", "aif", "aiff", "flac", "ogg", "nam" });
     cabPicker.setClearable (true);
     cabPicker.onFileChosen = [this] (const juce::File& f) { proc.setCabFile (f); refresh(); };
     cabPicker.onFileCleared = [this] { proc.setCabFile ({}); refresh(); };
     content.addAndMakeVisible (cabHint);
-    cabHint.setBounds (988, 592, 120, 80);
     cabHint.setFont (juce::Font (11.0f));
     cabHint.setColour (juce::Label::textColourId, textDim);
     cabHint.setJustificationType (juce::Justification::centredTop);
@@ -227,8 +209,53 @@ RigChainEditor::RigChainEditor (RigChainProcessor& p)
 
     languageChanged();
     finishSetup();
+    // the size the window had when the session was saved; anything that is no size is ignored
+    const int width = proc.getState().state.getProperty (ids::editorWidth), height = proc.getState().state.getProperty (ids::editorHeight);
+    if (width > 0 && height > 0)
+        setSize (juce::jlimit (kBaseWidth * 3 / 4, kMaxWidth * 2, width), juce::jlimit (540, 1440, height));
     refresh();
+    storeSize = true;
     startTimerHz (25);
+}
+
+void RigChainEditor::resized()
+{
+    OfxEditorBase::resized();
+    if (storeSize)
+    {
+        proc.getState().state.setProperty (ids::editorWidth, getWidth(), nullptr);
+        proc.getState().state.setProperty (ids::editorHeight, getHeight(), nullptr);
+    }
+}
+
+void RigChainEditor::layoutWidthChanged (int width)
+{
+    const int extra = width - kBaseWidth; // the two sections and the amp grow, what is right of them moves
+    header.setBounds (0, 0, width, 40);
+    prePanel.setBounds (10, 46, 960 + extra, 230);
+    ampPanel.setBounds (10, 292, 960 + extra, 140);
+    loopPanel.setBounds (10, 458, 960 + extra, 230);
+    cabPanel.setBounds (984 + extra, 458, 128, 230);
+    flow.setBounds (0, 0, width, 720);
+    flow.repaint();
+    for (int s = 0; s < 2; ++s)
+    {
+        auto& row = rows[(size_t) s];
+        row.view.setBounds (kBoxX, s == 0 ? kPreY : kLoopY, kViewW + extra, 200 + kScrollBar + 1);
+        const int titleY = (s == 0 ? prePanel : loopPanel).getY() + 3;
+        row.caption.setBounds (806 + extra, titleY, 120, 18);
+        row.places.setBounds (928 + extra, titleY, 34, 18);
+    }
+    ampPicker.setBounds (136, 344, 362 + extra, 30);
+    for (int i = 0; i < (int) ampKnobs.size(); ++i)
+        ampKnobs[(size_t) i]->setBounds (522 + extra + i * 88, 312, 80, 114);
+    ampEq.setBounds (710 + extra, 292, 58, 20); // above the mid knob
+    notice.setBounds (0, 0, width, 720);
+    inMeter.setBounds (1020 + extra, 70, 56, 200);
+    outMeter.setBounds (1020 + extra, 296, 56, 136);
+    cabPicker.setBounds (992 + extra, 556, 112, 30);
+    cabHint.setBounds (988 + extra, 592, 120, 80);
+    refresh(); // the strips are never narrower than their view
 }
 
 RigChainEditor::~RigChainEditor() { stopTimer(); }
@@ -267,7 +294,7 @@ void RigChainEditor::refresh()
             }
             box.refresh (i <= last + 1);
         }
-        row.strip.setSize (juce::jmax (kViewW, x - 8), 200);
+        row.strip.setSize (juce::jmax (row.view.getWidth(), x - 8), 200);
         row.places.setButtonText (juce::String (places));
     }
     for (size_t i = 1; i <= 3; ++i) // bass, mid, treble: still movable, but they do nothing while the EQ is off

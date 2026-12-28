@@ -37,7 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PitchShifterProcessor::creat
 
     // Declared off, so that a session or user preset saved without it keeps its sound; the constructor turns
     // it on for a new instance.
-    layout.add (makeBool (ids::followScale, "Follow scale", false));
+    layout.add (makeBool (ids::followScale, "Follow scale", true));
     layout.add (makeChoice (ids::scaleKey, "Scale key", { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
     layout.add (makeChoice (ids::scaleType, "Scale",
                             { "Major", "Minor", "Harmonic minor", "Melodic minor", "Dorian", "Phrygian", "Lydian",
@@ -74,7 +74,6 @@ PitchShifterProcessor::PitchShifterProcessor()
         for (int f = 0; f < ids::kVoiceFields; ++f)
             pVoice[(size_t) k - 1][(size_t) f] = get (ids::voice ((ids::VoiceField) f, k));
     pFollow = get (ids::followScale); pKey = get (ids::scaleKey); pScale = get (ids::scaleType);
-    apvts.getParameter (ids::followScale)->setValueNotifyingHost (1.0f);
     apvts.addParameterListener (ids::quality, this);
 }
 

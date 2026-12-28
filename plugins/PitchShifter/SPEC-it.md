@@ -47,7 +47,7 @@ DSP originale basato su tecniche pubbliche.
 
 Segui la scala: terze di do maggiore su due ottave nei due modi e nelle due qualità (20 centesimi), aritmetica degli
 intervalli in tutte le tonalità e scale, bending, ottave, centesimi, accordi e silenzio, tempi di cambio, stabilità su
-note simili a corde, indipendenza dal blocco, CPU, stati vecchi e preset.
+note simili a corde, indipendenza dal blocco, CPU, preset di fabbrica.
 
 Controlli comuni (fuzz, stato, mono, bypass per entrambe le qualita', traduzioni, testo dei parametri, preset, editor) piu':
 +12/-12 st su 440 Hz -> 880/220 Hz (+-1 %, entrambi i modi), trasposizione frazionaria, purezza spettrale (High quality >= 95 %
@@ -75,9 +75,7 @@ esatto ritardato a 0 st, voci dell'armonizzatore.
 - Non si aggiunge latenza. Il nuovo intervallo è deciso circa 20 .. 30 ms dopo una nuova nota dal do3 in su (60 .. 70 ms da
   mi1 a do2, 90 .. 100 ms sotto il mi1). In Alta qualità la latenza della STFT fa da anticipo: si sente 15 .. 30 ms dopo l'uscita della nota
   (50 ms sulle note più basse). In Bassa latenza il cambio segue la nota di almeno il tempo di decisione.
-- Vecchie sessioni e preset utente non contengono `followScale`, quindi si caricano con lo switch spento; per lo stesso
-  motivo il "valore di default" del parametro per l'host è spento, mentre una nuova istanza e il preset Default lo
-  accendono. I preset di fabbrica diversi da Default e "Scale Harmony" lo tengono spento.
+- `followScale` è acceso di default. I preset di fabbrica diversi da Default e "Scale Harmony" lo spengono.
 
 La scala vale in entrambi i modi, Trasposizione (la singola) e Armonia: non c'è un modo senza, quindi la riga della
 scala non viene mai attenuata per il modo.

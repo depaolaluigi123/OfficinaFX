@@ -66,5 +66,5 @@ pre delay, modo uscita e mix valgono in entrambi; il cambio di struttura o di nu
 Stati e preset utente salvati senza `structure` si caricano come Avvallamenti (default dichiarato); una nuova istanza e il
 preset Default sono Stadi, 4. Gli altri preset di fabbrica restano su Avvallamenti.
 
-Test della struttura: 1/2/3/4 avvallamenti con 2/4/6/8 stadi, stabilità a +-99 % di feedback, stati e preset vecchi,
+Test della struttura: 1/2/3/4 avvallamenti con 2/4/6/8 stadi, stabilità a +-99 % di feedback, struttura predefinita e preset di fabbrica,
 nessun click.

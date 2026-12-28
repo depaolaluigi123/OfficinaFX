@@ -13,15 +13,19 @@
 
 namespace ofx::rigchain
 {
-/** Base size 1120 x 720. */
+/** Base size 1120 x 720; a wider window shows more places, up to all 16 of a section at kMaxWidth. */
 class RigChainEditor : public gui::OfxEditorBase,
                        public juce::DragAndDropContainer,
                        private gui::LanguageAware,
                        private juce::Timer
 {
 public:
+    static constexpr int kBaseWidth = 1120, kMaxWidth = 2080;
+
     explicit RigChainEditor (RigChainProcessor&);
     ~RigChainEditor() override;
+
+    void resized() override;
 
     /** Brings every box in line with the parameters and the files (also run by a timer). */
     void refresh();
@@ -41,6 +45,7 @@ public:
 private:
     void timerCallback() override;
     void languageChanged() override;
+    void layoutWidthChanged (int width) override;
 
     /** The line that shows where the signal goes, behind the boxes. */
     struct Flow : juce::Component
@@ -81,6 +86,7 @@ private:
     };
 
     RigChainProcessor& proc;
+    bool storeSize = false; ///< from the end of the constructor: sizes are the user's
     gui::OfxHeaderBar header;
     gui::OfxPanel prePanel, ampPanel, loopPanel, cabPanel;
     Flow flow;

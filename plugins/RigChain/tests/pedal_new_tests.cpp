@@ -5,6 +5,8 @@
 #include <StepClock.h>
 
 #include <ofx/dsp/Biquad.h>
+#include <ofx/dsp/Crossover.h>
+#include <ofx/dsp/FractionalDelay.h>
 
 #include <array>
 #include <chrono>
@@ -495,7 +497,7 @@ OFX_TEST (rotary_speeds)
     // the level of a high tone follows the horn: count its swings in 4 s
     const auto swings = [] (float speed)
     {
-        const auto out = run (Rotary, with (Rotary, { { 0, speed }, { 2, 100.0f } }), tone (5.0, 3000.0));
+        const auto out = run (Rotary, with (Rotary, { { 0, speed }, { 7, 100.0f } }), tone (5.0, 3000.0));
         std::vector<double> env;
         for (int i = 0; i < 400; ++i)
             env.push_back (rms (out, 1.0 + 0.01 * i, 1.01 + 0.01 * i));
@@ -505,8 +507,8 @@ OFX_TEST (rotary_speeds)
             count += env[i - 1] < mean && env[i] >= mean ? 1 : 0;
         return count / 4.0;
     };
-    const double slow = swings (0.0f), fast = swings (1.0f);
-    const auto braked = run (Rotary, with (Rotary, { { 0, 2.0f } }), tone (2.0, 3000.0));
+    const double slow = swings (1.0f), fast = swings (2.0f);
+    const auto braked = run (Rotary, with (Rotary, { { 0, 0.0f } }), tone (2.0, 3000.0));
     std::printf ("    rotary: %.2f Hz slow, %.2f Hz fast; brake level change %.3f dB\n", slow, fast,
                  rmsDb (braked, 1.0, 1.1) - rmsDb (braked, 1.8, 1.9));
     OFX_CHECK_NEAR (slow, 0.8, 0.3);
@@ -732,4 +734,166 @@ OFX_TEST (cpu_per_pedal)
         const double limit = type == Shimmer || type == Harmonizer || type == GuitarSynth ? 16.0 : 12.0;
         OFX_CHECK (load[0] <= limit);
     }
+}
+
+// ---------------------------------------------------------------- rotary, the knobs added later
+namespace
+{
+/** The Rotary pedal as it was before those knobs (constant knobs, speed step given per block). */
+Stereo oldRotary (const Knobs& k, const Signal& in, const std::function<int (size_t)>& step)
+{
+    ofx::dsp::Crossover split;
+    split.prepare (fs(), 2);
+    split.setFrequency (0, 800.0);
+    ofx::dsp::FractionalDelay horn, drum;
+    horn.prepare ((int) (0.004 * fs()) + 8);
+    drum.prepare ((int) (0.004 * fs()) + 8);
+    double phase[2] = {}, speed[2] = { -1.0, -1.0 }, target[2] = {};
+    const double inertia[2] = { 1.0 - std::exp (-1.0 / (0.3 * fs())), 1.0 - std::exp (-1.0 / (1.3 * fs())) };
+    static constexpr double rates[3][2] = { { 0.8, 0.7 }, { 6.7, 5.7 }, { 0.0, 0.0 } };
+    const double drive = k[6], bal = k[7], distance = k[8];
+    Stereo s { in, in };
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        if (i % 128 == 0)
+            for (int r = 0; r < 2; ++r)
+                target[r] = rates[step (i)][r];
+        const double g = 1.0 + 8.0 * drive;
+        double band[ofx::dsp::Crossover::kMaxBands];
+        split.process (std::tanh ((double) in[i] * g) / std::pow (g, 0.7), band);
+        for (int r = 0; r < 2; ++r)
+        {
+            speed[r] = speed[r] < 0.0 ? target[r] : speed[r] + inertia[r] * (target[r] - speed[r]);
+            phase[r] += speed[r] / fs();
+            phase[r] -= std::floor (phase[r]);
+        }
+        const double near = 1.0 - 0.6 * distance;
+        const double high = std::min (1.0, 2.0 * bal), low = std::min (1.0, 2.0 * (1.0 - bal));
+        horn.write (band[1]);
+        drum.write (band[0]);
+        double out[2];
+        for (int c = 0; c < 2; ++c)
+        {
+            const double a = juce::MathConstants<double>::twoPi * (phase[0] + 0.25 * c);
+            const double b = juce::MathConstants<double>::twoPi * (-phase[1] + 0.25 * c);
+            const double h = horn.read ((0.0008 + 0.00045 * near * std::sin (a)) * fs()) * (1.0 - 0.6 * near * (0.5 - 0.5 * std::cos (a)));
+            const double d = drum.read ((0.0008 + 0.00012 * near * std::sin (b)) * fs()) * (1.0 - 0.45 * near * (0.5 - 0.5 * std::cos (b)));
+            out[c] = 1.35 * (high * h + low * d);
+        }
+        horn.advance();
+        drum.advance();
+        s.l[i] = (float) out[0];
+        s.r[i] = (float) out[1];
+    }
+    return s;
+}
+
+/** The pedal with knobs that change while it runs. */
+Stereo rotaryWith (const std::function<Knobs (size_t)>& knobs, const Signal& in)
+{
+    auto pedal = createPedal (Rotary);
+    pedal->prepare (fs(), 128);
+    Stereo s { in, in };
+    for (size_t i = 0; i < in.size(); i += 128)
+    {
+        const auto k = knobs (i);
+        pedal->setKnobs (k.data(), {});
+        pedal->process (s.l.data() + i, s.r.data() + i, (int) std::min<size_t> (128, in.size() - i));
+    }
+    return s;
+}
+
+/** Spread of the period of a tone between `from` and `to` seconds, relative to its mean. */
+double wobble (const Signal& s, double from, double to)
+{
+    std::vector<double> at;
+    for (int i = samples (from); i < samples (to); ++i)
+        if (s[(size_t) i - 1] < 0.0f && s[(size_t) i] >= 0.0f)
+            at.push_back (i - (double) s[(size_t) i] / ((double) s[(size_t) i] - s[(size_t) i - 1]));
+    double lo = 1.0e9, hi = 0.0;
+    for (size_t i = 1; i < at.size(); ++i)
+    {
+        lo = std::min (lo, at[i] - at[i - 1]);
+        hi = std::max (hi, at[i] - at[i - 1]);
+    }
+    return (hi - lo) / (at.back() - at.front()) * (double) (at.size() - 1);
+}
+} // namespace
+
+OFX_TEST (rotary_at_the_default_positions_sounds_as_before)
+{
+    const auto in = noise (4.0, -18.0);
+    // slow, fast from 1 s, brake from 2.5 s
+    const auto step = [] (size_t i) { return (int) i < samples (1.0) ? 0 : (int) i < samples (2.5) ? 1 : 2; };
+    const auto k = defaults (Rotary);
+    const auto now = rotaryWith ([&] (size_t i) { static constexpr float now[3] = { 0.5f, 1.0f, 0.0f }; // the old steps were slow, fast, brake
+                                   auto v = k; v[0] = now[step (i)]; return v; }, in);
+    const auto before = oldRotary (k, in, step);
+    const double l = ofxtest::nullDb (now.l, before.l), r = ofxtest::nullDb (now.r, before.r);
+    std::printf ("    rotary against the old one: L %.1f dB, R %.1f dB\n", l, r);
+    OFX_CHECK (l < -80.0 && r < -80.0);
+}
+
+OFX_TEST (rotary_speed_spin_and_doppler_knobs_work)
+{
+    const auto swings = [] (const Signal& out, double from, double to)
+    {
+        std::vector<double> env;
+        for (double t = from; t < to; t += 0.01)
+            env.push_back (rms (out, t, t + 0.01));
+        const double mean = std::accumulate (env.begin(), env.end(), 0.0) / (double) env.size();
+        int count = 0;
+        for (size_t i = 1; i < env.size(); ++i)
+            count += env[i - 1] < mean && env[i] >= mean ? 1 : 0;
+        return count / (to - from);
+    };
+    const auto high = tone (6.0, 3000.0);
+    const double slow = swings (run (Rotary, with (Rotary, { { 0, 1.0f }, { 7, 100.0f }, { 1, 1.8f } }), high), 1.0, 5.0);
+    const double fast = swings (run (Rotary, with (Rotary, { { 0, 2.0f }, { 7, 100.0f }, { 2, 9.5f } }), high), 1.0, 5.0);
+    OFX_CHECK_NEAR (slow, 1.8, 0.3);
+    OFX_CHECK_NEAR (fast, 9.5, 0.6);
+
+    // the second after the change from slow to fast, then the one after the change back
+    const auto change = [&] (int knob, float seconds, bool down)
+    {
+        const auto out = rotaryWith ([&] (size_t i)
+        {
+            const bool first = (int) i < samples (1.0);
+            return with (Rotary, { { 0, first == down ? 2.0f : 1.0f }, { 7, 100.0f }, { knob, seconds } });
+        }, high);
+        return swings (out.l, 1.0, 3.0);
+    };
+    const double quickUp = change (3, 0.05f, false), slowUp = change (3, 3.0f, false);
+    const double quickDown = change (4, 0.05f, true), slowDown = change (4, 3.0f, true);
+    std::printf ("    rotary: %.2f / %.2f Hz; spin up %.1f / %.1f, down %.1f / %.1f Hz in 2 s\n", slow, fast, quickUp, slowUp, quickDown, slowDown);
+    OFX_CHECK (quickUp > slowUp + 2.0);
+    OFX_CHECK (quickDown < slowDown - 2.0);
+
+    const auto deviation = [&] (float percent)
+    { return wobble (run (Rotary, with (Rotary, { { 0, 2.0f }, { 7, 100.0f }, { 5, percent } }), high), 1.0, 4.0); };
+    const double none = deviation (0.0f), normal = deviation (100.0f), twice = deviation (200.0f);
+    std::printf ("    rotary doppler: period spread %.4f at 0 %%, %.4f at 100 %%, %.4f at 200 %%\n", none, normal, twice);
+    OFX_CHECK (none < 0.25 * normal);
+    OFX_CHECK_NEAR (twice / normal, 2.0, 0.3);
+}
+
+OFX_TEST (rotary_extreme_doppler_is_finite_and_does_not_click)
+{
+    const auto in = tone (3.0, 200.0, -12.0);
+    const auto worstBend = [] (const Signal& s)
+    {
+        double worst = 0.0;
+        for (size_t i = (size_t) samples (0.1); i < s.size(); ++i)
+        {
+            OFX_CHECK (std::isfinite (s[i]));
+            worst = std::max (worst, std::abs ((double) s[i] - 2.0 * s[i - 1] + s[i - 2]));
+        }
+        return worst;
+    };
+    const auto at = [] (float doppler) { return with (Rotary, { { 0, 2.0f }, { 8, 0.0f }, { 2, 10.0f }, { 5, doppler } }); };
+    const double still = worstBend (run (Rotary, at (0.0f), in));
+    const double extreme = worstBend (run (Rotary, at (200.0f), in));
+    const double turned = worstBend (rotaryWith ([&] (size_t i) { return at ((int) i < samples (1.5) ? 0.0f : 200.0f); }, in).l);
+    std::printf ("    rotary bend: %.5f still, %.5f at 200 %%, %.5f switched\n", still, extreme, turned);
+    OFX_CHECK (extreme < 2.0 * still && turned < 2.0 * still);
 }

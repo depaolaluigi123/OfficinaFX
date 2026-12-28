@@ -454,9 +454,9 @@ OFX_TEST (octaver_pedal_pictures)
     const auto dir = juce::SystemStats::getEnvironmentVariable ("OFX_SNAPSHOT_DIR", {});
     Rig rig;
     OFX_CHECK (rig.proc.insertPedal (0, Octaver) && rig.proc.insertPedal (1, Octaver));
-    rig.proc.setKnob (1, 3, 0.5f);
-    rig.proc.setKnob (1, 4, 0.3f);
-    rig.proc.setKnob (1, 5, 1.0f);
+    rig.proc.setKnob (1, 4, 0.5f);
+    rig.proc.setKnob (1, 5, 0.3f);
+    rig.proc.setKnob (1, 0, 1.0f);
     std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
     auto& editor = dynamic_cast<RigChainEditor&> (*base);
     for (const bool italian : { false, true })

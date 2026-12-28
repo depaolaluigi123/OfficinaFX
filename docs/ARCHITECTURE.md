@@ -22,6 +22,12 @@ Framework: JUCE **7.0.12** (latest GPLv3 version), downloaded by CMake with Fetc
 5. Audio thread: no allocations, locks, I/O or logging in `processBlock`. Everything is pre-allocated in `prepareToPlay`.
 6. Robustness: denormal flushing (`juce::ScopedNoDenormals`), filter state in `double`,
    NaN/Inf protection (if an output is not finite, reset the DSP state and output silence for that block).
+7. No backward compatibility: every plugin, and every effect inside Rig Chain, is treated as published for the first
+   time. Order, ranges and defaults of the parameters are the ones that make most sense today, and the declared default of
+   a parameter is the value of a new instance. No state versions, conversions of older sessions or presets, or notes
+   about them. The only exception is a protection that does not come from an older
+   version: Preamp keeps its own random seed when a state has none. The rule changes only by decision of the
+   author, for example after a public release.
 
 ## Languages (English default, Italian)
 - **Plugins:** a single binary with a language selector in the header menu (English / Italiano).
@@ -111,7 +117,9 @@ Linked with `LINK ofx_rig` in `ofx_add_plugin`.
 - Common header: suite name + plugin name on the left, preset selector (◀ name ▶, save), **Mono** checkbox,
   bypass button, menu (info, GPLv3 license).
 - Vertical meters with continuous segments (not LEDs), gain reduction from top to bottom.
-- Window resizable in proportion (scale 75%–200%).
+- Window resizable in proportion (scale 75%–200%). An editor that can show more when it is wider passes `maxBaseWidth` to
+  `OfxEditorBase`: the proportions are then free, the scale is the one that fits both sides, and `layoutWidthChanged()`
+  gives the width to lay out. Only Rig Chain uses it (more pedal places in view).
 
 ## Tests
 - Each plugin keeps its tests in `plugins/<Name>/tests/*.cpp` (every file is compiled into the single executable
@@ -197,7 +205,7 @@ A plugin that sends MIDI passes `MIDI_OUTPUT`, overrides `producesMidi()` to ret
 when bypassed: end the notes still on, send nothing else). The flag `INSTRUMENT` lists the plugin as an instrument and
 implies `MIDI_INPUT`. `plugin_check` plays a chord to the instruments instead of feeding them noise.
 
-**3. Parameters** (`src/MyFxIds.h` for the string ids - they are stored in sessions, never rename them):
+**3. Parameters** (`src/MyFxIds.h` for the string ids - they are stored in sessions; until the first public release they may still change, see rule 7):
 ```cpp
 juce::AudioProcessor::BusesProperties makeBuses();          // stereo in/out (+ optional sidechain bus)
 APVTS::ParameterLayout layout;

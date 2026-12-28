@@ -52,8 +52,16 @@ const juce::String kDrag = "rigpedal:";
 // the Guitar Synth: 5 x 3 knobs in this order, k16 on as text buttons at the sides of the footswitch
 constexpr int kSynthOrder[15] = { 0, 2, 1, 6, 7, 3, 8, 4, 9, 10, 11, 12, 13, 14, 5 };
 constexpr int kSynthChoice = 15;
-/** The knob of a transistor or tube choice, shown on a button left of the footswitch; -1 = none. */
-constexpr int typeKnob (int type) { return type == TrebleBooster ? 3 : type == TransistorFuzz ? 4 : type == TubeDrive ? 5 : type == Octaver ? 5 : -1; }
+/** The knob of a mode, transistor, tube or version choice, shown on a button left of the footswitch; -1 = none. */
+int typeKnob (int type)
+{
+    if (type == Octaver)
+        return 0;
+    return type == TrebleBooster || type == TransistorFuzz || type == TubeDrive || type == SustainFuzz ? pedalInfo (type).numKnobs - 1 : -1;
+}
+
+/** The rotary: the speed selector under its two rows of knobs (Speed, knob 0, is no knob). */
+const juce::Rectangle<int> kSpeedName { 66, 123, 100, 22 };
 
 /** "1/8", "1/8.", "1/8T", "2b.": the delay's subdivision on its small button. */
 juce::String shortDivision (int index)
@@ -150,6 +158,21 @@ void PedalBox::Footswitch::paintButton (juce::Graphics& g, bool highlighted, boo
     g.drawEllipse (r.reduced (7.0f), 1.5f);
 }
 
+void PedalBox::Arrow::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const float alpha = isEnabled() ? 1.0f : 0.25f;
+    g.setColour (juce::Colour (0xff17191d).withAlpha (alpha));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour ((isEnabled() && highlighted ? gui::theme::text : border.brighter (0.3f)).withAlpha (alpha));
+    g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    const float x = r.getCentreX() + (down ? 1.0f : 0.0f), y = r.getCentreY(), side = right ? 1.0f : -1.0f;
+    juce::Path triangle;
+    triangle.addTriangle (x - 4.0f * side, y - 6.0f, x - 4.0f * side, y + 6.0f, x + 5.0f * side, y);
+    g.setColour (gui::theme::text.withAlpha (alpha));
+    g.fillPath (triangle);
+}
+
 // ---------------------------------------------------------------- box
 PedalBox::PedalBox (RigChainProcessor& p, int pos, std::function<void()> c)
     : proc (p), position (pos), changed (std::move (c)), file (juce::Colour (0xffd9b44a), "rig.loadModel")
@@ -177,6 +200,10 @@ PedalBox::PedalBox (RigChainProcessor& p, int pos, std::function<void()> c)
     addChildComponent (divisionButton);
     typeButton.onClick = [this] { showChoiceMenu (typeKnob (type)); };
     addChildComponent (typeButton);
+    slowerArrow.onClick = [this] { stepSpeed (-1); };
+    addChildComponent (slowerArrow);
+    fasterArrow.onClick = [this] { stepSpeed (1); };
+    addChildComponent (fasterArrow);
     for (int i = 0; i < (int) choiceButtons.size(); ++i)
     {
         choiceButtons[(size_t) i].onClick = [this, i] { showChoiceMenu (buttonKnobs().getStart() + i); };
@@ -193,6 +220,8 @@ PedalBox::PedalBox (RigChainProcessor& p, int pos, std::function<void()> c)
 void PedalBox::languageChanged()
 {
     tapButton.setButtonText (tr ("rig.tap"));
+    slowerArrow.setTooltip (tr ("rig.rotary.slower"));
+    fasterArrow.setTooltip (tr ("rig.rotary.faster"));
     repaint();
     for (auto& k : knobs)
         if (k != nullptr)
@@ -253,16 +282,23 @@ void PedalBox::refreshButtons()
             choiceButtons[(size_t) i].setTooltip (tr ("rig.k." + juce::String (pedalInfo (type).knobs[eq::kCount + i].label)));
         eqPanel->refresh (data);
     }
-    // an Octaver from before it had Mode and Oct +2 (a preset): show what it does, Mono and no second octave
-    if (type == Octaver && proc.getPedal (position).k[5] == 0.5f)
-        for (int k : { 4, 5 })
-            proc.setKnob (position, k, 0.0f);
     if (const int choice = typeKnob (type); choice >= 0)
     {
         const auto& d = pedalInfo (type).knobs[choice];
         const auto name = word (stepNames (d)[stepIndex (d, proc.getPedal (position).k[(size_t) choice])]);
         typeButton.setButtonText (name.upToFirstOccurrenceOf (" (", false, false));
         typeButton.setTooltip (tr ("rig.k." + juce::String (d.label)) + ": " + name);
+    }
+    if (type == Rotary)
+    {
+        const int step = stepIndex (pedalInfo (Rotary).knobs[0], proc.getPedal (position).k[0]);
+        slowerArrow.setEnabled (step > 0); // not below Brake
+        fasterArrow.setEnabled (step < 2); // not above Fast
+        if (step != speedStep)
+        {
+            speedStep = step;
+            repaint (kSpeedName);
+        }
     }
     if (type == Delay)
     {
@@ -276,6 +312,20 @@ void PedalBox::refreshButtons()
         divisionButton.setTooltip (word (stepNames (info.knobs[6])[index]) + " = " + juce::String (ms) + " ms");
         knob (0).setDimmed (stepIndex (info.knobs[1], data.k[1]) == 1); // the host sets the beat
     }
+}
+
+juce::String PedalBox::getSpeedName() const
+{
+    return word (stepNames (pedalInfo (Rotary).knobs[0])[speedStep]);
+}
+
+void PedalBox::stepSpeed (int direction)
+{
+    const auto& d = pedalInfo (Rotary).knobs[0];
+    const int step = juce::jlimit (0, 2, stepIndex (d, proc.getPedal (position).k[0]) + direction);
+    proc.setKnob (position, 0, (float) step / d.max);
+    refreshButtons();
+    changed();
 }
 
 void PedalBox::refresh (bool showAdd)
@@ -324,6 +374,8 @@ void PedalBox::rebuild()
     tapButton.setVisible (type == Delay || type == ReverseDelay || type == MultiDelay || type == GrainDelay);
     divisionButton.setVisible (type == Delay);
     typeButton.setVisible (typeKnob (type) >= 0);
+    slowerArrow.setVisible (type == Rotary);
+    fasterArrow.setVisible (type == Rotary);
     for (int i = 0; i < (int) choiceButtons.size(); ++i)
         choiceButtons[(size_t) i].setVisible (i < buttonKnobs().getLength());
     if (isSliderEq (type) && eqPanel == nullptr)
@@ -342,9 +394,11 @@ void PedalBox::rebuild()
             k->setDimmed (false);
         }
     // the delay's subdivision is on a button, the synth's waves and targets too
-    const int shown = isSliderEq (type) ? 0 : synth ? kSynthChoice : type == Delay ? 6 : typeKnob (type) >= 0 ? typeKnob (type) : info.numKnobs;
+    const int shown = isSliderEq (type) ? 0 : synth ? kSynthChoice : type == Delay ? 6 : info.numKnobs;
     for (int i = 0; i < juce::jmin (shown, info.numKnobs); ++i)
     {
+        if (i == typeKnob (type) || (type == Rotary && i == 0)) // on a button, on the arrows
+            continue;
         knob (i).setDefinition (info.knobs[i]);
         knob (i).setVisible (true);
     }
@@ -357,7 +411,9 @@ void PedalBox::resized()
     remove.setBounds (getWidth() - 19, 3, 16, 16);
     // a transistor or tube choice takes the left of the row: its footswitch moves aside
     footswitch.setBounds (typeKnob (type) >= 0 ? getWidth() - 42 : getWidth() / 2 - 18, 162, 36, 34);
-    typeButton.setBounds (5, 170, 64, 20);
+    typeButton.setBounds (5, 170, type == SustainFuzz ? 68 : 64, 20);
+    slowerArrow.setBounds (kSpeedName.getX() - 34, kSpeedName.getY(), 30, kSpeedName.getHeight());
+    fasterArrow.setBounds (kSpeedName.getRight() + 4, kSpeedName.getY(), 30, kSpeedName.getHeight());
     tapButton.setBounds (getWidth() - 36, 170, 32, 20);
     divisionButton.setBounds (2, 170, 36, 20);
     if (isSliderEq (type))
@@ -376,13 +432,27 @@ void PedalBox::resized()
     if (eqPanel != nullptr)
         eqPanel->setBounds (0, 22, getWidth(), 139);
     file.setBounds (4, 126, getWidth() - 8, 24);
+    if (type == Rotary) // five knobs, four centred below them
+    {
+        const int w = (getWidth() - 4) / 5;
+        for (int cell = 0; cell < 9; ++cell) // knobs 1..9
+            if (auto& k = knobs[(size_t) cell + 1])
+                k->setBounds (cell < 5 ? 2 + cell * w : getWidth() / 2 - 2 * w + (cell - 5) * w, cell < 5 ? 26 : 71, w, 45);
+        return;
+    }
     const bool synth = type == GuitarSynth;
     // the NAM pedal leaves the last row to its file: three narrower columns
     const int columns = synth ? 5 : type == NamPedal ? 3 : 2;
     const int w = (getWidth() - 4) / columns;
-    for (int cell = 0; cell < (synth ? kSynthChoice : 6); ++cell)
-        if (auto& k = knobs[(size_t) (synth ? kSynthOrder[cell] : cell)])
+    for (int i = 0, cell = 0; i < (synth ? kSynthChoice : 7); ++i)
+    {
+        const int index = synth ? kSynthOrder[i] : i;
+        if (! synth && index == typeKnob (type)) // shown on the button: no hole in the grid
+            continue;
+        if (auto& k = knobs[(size_t) index])
             k->setBounds (2 + (cell % columns) * w, (synth ? 21 : 26) + (cell / columns) * (synth ? 44 : 45), w, synth ? 44 : 45);
+        ++cell;
+    }
 }
 
 PedalBox::Title PedalBox::title() const
@@ -446,6 +516,13 @@ void PedalBox::paint (juce::Graphics& g)
         g.setColour (text);
         g.setFont (shown.font);
         g.drawFittedText (shown.text, shown.area, juce::Justification::centred, 1, kTitleSqueeze);
+    }
+
+    if (type == Rotary)
+    {
+        g.setColour (juce::Colour (0xff17191d));
+        g.fillRoundedRectangle (kSpeedName.toFloat(), 4.0f);
+        fitted (g, getSpeedName(), kSpeedName, 14.0f, text, true);
     }
 
     if (type == Tuner)
@@ -549,7 +626,6 @@ void PedalBox::showChoiceMenu (int index)
     const auto names = stepNames (d);
     const int current = stepIndex (d, proc.getPedal (position).k[(size_t) index]);
     const bool range = isSliderEq (type) && index != eq::kCount;
-    const bool bandCount = isSliderEq (type) && index == eq::kCount;
     juce::PopupMenu menu;
     menu.addSectionHeader (tr ("rig.k." + juce::String (d.label)));
     for (int i = 0; i < names.size(); ++i)
@@ -557,16 +633,20 @@ void PedalBox::showChoiceMenu (int index)
     menu.setLookAndFeel (&getLookAndFeel());
     juce::Component::SafePointer<PedalBox> self (this);
     menu.showMenuAsync (menuOptions (typeKnob (type) >= 0 ? typeButton : choiceButtons[(size_t) (index - buttonKnobs().getStart())]).withMaximumNumColumns (1),
-                        [self, index, bandCount, max = d.max] (int result)
+                        [self, index] (int result)
     {
-        if (self == nullptr || result == 0)
-            return;
-        if (bandCount)
-            self->proc.setEqBands (self->position, eq::kMinBands + result - 1);
-        else
-            self->proc.setKnob (self->position, index, (float) (result - 1) / max);
-        self->changed();
+        if (self != nullptr && result != 0)
+            self->choose (index, result);
     });
+}
+
+void PedalBox::choose (int index, int result)
+{
+    if (isSliderEq (type) && index == eq::kCount)
+        proc.setEqBands (position, eq::kMinBands + result - 1);
+    else
+        proc.setKnob (position, index, (float) (result - 1) / pedalInfo (type).knobs[index].max);
+    changed();
 }
 
 void PedalBox::showDivisionMenu()

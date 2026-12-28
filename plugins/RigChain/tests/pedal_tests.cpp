@@ -388,9 +388,9 @@ OFX_TEST (octaver_gives_the_octaves_below)
         for (int octave : { 1, 2 })
         {
             Knobs k = defaults (Octaver);
-            k[0] = octave == 1 ? 0.5f : 0.0f;
-            k[1] = octave == 2 ? 0.5f : 0.0f;
-            k[2] = 0.0f;
+            k[1] = octave == 1 ? 0.5f : 0.0f;
+            k[2] = octave == 2 ? 0.5f : 0.0f;
+            k[3] = 0.0f;
             const auto out = run (Octaver, k, tone (0.8, hz, -20.0)).l;
             const double wanted = component (out, hz / (octave == 1 ? 2 : 4), from, n);
             const double played = component (out, hz, from, n);
@@ -479,8 +479,8 @@ double windowed (const Signal& s, double hz, int from, int n)
 Signal octaveUpOnly (const Signal& in)
 {
     Knobs k = defaults (Octaver);
-    k[0] = k[1] = k[2] = 0.0f;
-    k[3] = 0.5f; // unity
+    k[1] = k[2] = k[3] = 0.0f;
+    k[4] = 0.5f; // unity
     return run (Octaver, k, in).l;
 }
 } // namespace
@@ -495,19 +495,19 @@ OFX_TEST (octaver_pedal_is_the_plugin_engine_in_both_modes)
     for (int mode : { 0, 1 })
     {
         Knobs k = defaults (Octaver);
-        k[3] = 0.4f;
-        k[4] = 0.3f;
-        k[5] = (float) mode;
+        k[4] = 0.4f;
+        k[5] = 0.3f;
+        k[0] = (float) mode;
         const auto ped = run (Octaver, k, in).l;
         ofx::octaver::Engine engine;
         engine.prepare (fs());
         ofx::octaver::Params p;
         p.engine = mode;
-        p.gain[ofx::octaver::kSub1] = 2.0 * k[0];
-        p.gain[ofx::octaver::kSub2] = 2.0 * k[1];
-        p.gain[ofx::octaver::kDry] = 2.0 * k[2];
-        p.gain[ofx::octaver::kUp1] = 2.0 * k[3];
-        p.gain[ofx::octaver::kUp2] = 2.0 * k[4];
+        p.gain[ofx::octaver::kSub1] = 2.0 * k[1];
+        p.gain[ofx::octaver::kSub2] = 2.0 * k[2];
+        p.gain[ofx::octaver::kDry] = 2.0 * k[3];
+        p.gain[ofx::octaver::kUp1] = 2.0 * k[4];
+        p.gain[ofx::octaver::kUp2] = 2.0 * k[5];
         Signal l = in, r = in;
         for (size_t i = 0; i < in.size(); i += 256)
             engine.process (p, l.data() + i, r.data() + i, (int) std::min<size_t> (256, in.size() - i));
@@ -515,10 +515,6 @@ OFX_TEST (octaver_pedal_is_the_plugin_engine_in_both_modes)
         std::printf ("    %s: null against the engine %.1f dB\n", mode == 0 ? "Mono" : "Poly", null);
         OFX_CHECK (null < -90.0);
     }
-    // a state from before the two knobs holds 0.5 in both: Mono, no second octave up
-    Knobs old = defaults (Octaver), now = old;
-    old[4] = old[5] = 0.5f;
-    OFX_CHECK (run (Octaver, old, in).l == run (Octaver, now, in).l);
 }
 
 OFX_TEST (harmonizer_and_synth_hear_the_low_strings_of_a_bass)

@@ -45,7 +45,7 @@ output on both channels) and `bypass` (host bypass, delayed by the reported late
 
 Follow the scale: thirds of C major over two octaves in both modes and qualities (20 cents), interval arithmetic in all
 keys and scales, bends, octaves, cents, chords and silence, change timing, steadiness on string-like notes, block size
-independence, CPU, old state and presets.
+independence, CPU, factory presets.
 
 Shared checks (fuzz, state, mono, bypass for both qualities, translations, parameter text, presets, editor) plus: +12/-12 st
 on 440 Hz -> 880/220 Hz (+-1 %, both modes), fractional shift, spectral purity (High quality >= 95 % of energy within +-2 %
@@ -71,9 +71,7 @@ peak within +-15 % with preservation (and moving > 15 % without), exact delayed 
 - No latency is added. The new interval is decided about 20 .. 30 ms after a new note from C3 up (60 .. 70 ms from E1
   to C2, 90 .. 100 ms below E1). In High quality the STFT latency is the look-ahead: it is heard 15 .. 30 ms after the note comes out (50 ms on
   the lowest notes). In Low latency the change follows the note by the decision time or more.
-- Old sessions and user presets do not contain `followScale` and therefore load with it off; for the same reason the
-  host's "default value" of the parameter is off, while a new instance and the Default preset switch it on. Factory
-  presets other than Default and "Scale Harmony" keep it off.
+- `followScale` is on by default. Factory presets other than Default and "Scale Harmony" switch it off.
 
 The scale works in both modes, Shift (the single transposition) and Harmony: there is no mode without it, so the scale
 row is never dimmed by the mode.

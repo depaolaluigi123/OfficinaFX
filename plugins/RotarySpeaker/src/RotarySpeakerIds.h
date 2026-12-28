@@ -31,7 +31,7 @@ inline constexpr const char* midi = "midiSwitch";
 
 namespace ofx::rotary
 {
-enum Speed { kSlow = 0, kFast, kBrake };
+enum Speed { kBrake = 0, kSlow, kFast };
 enum MidiSwitch { kMidiOff = 0, kModWheel, kSustain };
 enum MeterSlot { kMeterInL = 0, kMeterInR, kMeterOutL, kMeterOutR };
 } // namespace ofx::rotary

@@ -19,23 +19,14 @@ core::OfxProcessor::APVTS::ParameterLayout createLayout()
     for (int t = 0; t < kNumPedalTypes; ++t)
         names.add (pedalInfo (t).name);
     const auto label = [] (int p) { return juce::String (p < kPlaces ? "Pre " : "Loop ") + juce::String (p % kPlaces + 1); };
-    const auto addKnobs = [&] (int p, int from, int to)
-    {
-        for (int k = from; k < to; ++k)
-            layout.add (core::makeFloat (ids::knob (p, k).toRawUTF8(), (label (p) + " Knob " + juce::String (k + 1)).toRawUTF8(),
-                                         { 0.0f, 1.0f }, 0.5f, {}, 2));
-    };
-    const auto addPlace = [&] (int p, int knobs)
+    for (int p = 0; p < kPositions; ++p)
     {
         layout.add (core::makeChoice (ids::type (p).toRawUTF8(), (label (p) + " Type").toRawUTF8(), names, 0));
         layout.add (core::makeBool (ids::on (p).toRawUTF8(), (label (p) + " On").toRawUTF8(), true));
-        addKnobs (p, 0, knobs);
-    };
-    // version 1 had 8 places and 6 knobs: its parameters come first, in their order, the newer ones after
-    constexpr int oldKnobs = 6;
-    for (int p = 0; p < kPositions; ++p)
-        if (p % kPlaces < kDefaultPlaces)
-            addPlace (p, oldKnobs);
+        for (int k = 0; k < kMaxKnobs; ++k)
+            layout.add (core::makeFloat (ids::knob (p, k).toRawUTF8(), (label (p) + " Knob " + juce::String (k + 1)).toRawUTF8(),
+                                         { 0.0f, 1.0f }, 0.5f, {}, 2));
+    }
     layout.add (core::makeBool (ids::ampOn, "Amp On", true));
     layout.add (rig::makeUnitKnob (ids::ampGain, "Amp Gain"));
     layout.add (rig::makeDbKnob (ids::ampBass, "Amp Bass"));
@@ -43,12 +34,6 @@ core::OfxProcessor::APVTS::ParameterLayout createLayout()
     layout.add (rig::makeDbKnob (ids::ampTreble, "Amp Treble"));
     layout.add (rig::makeDbKnob (ids::ampLevel, "Amp Level"));
     layout.add (core::makeBool (ids::ampEqOn, "Amp EQ", false));
-    for (int p = 0; p < kPositions; ++p)
-        if (p % kPlaces < kDefaultPlaces)
-            addKnobs (p, oldKnobs, kMaxKnobs);
-    for (int p = 0; p < kPositions; ++p)
-        if (p % kPlaces >= kDefaultPlaces)
-            addPlace (p, kMaxKnobs);
     return layout;
 }
 
@@ -93,7 +78,6 @@ RigChainProcessor::RigChainProcessor()
     ampNam.onChange = [this] { updateLatency(); };
     cabNam.onChange = [this] { updateLatency(); };
 
-    apvts.state.setProperty (ids::stateVersion, 2, nullptr);
     ampOn = apvts.getRawParameterValue (ids::ampOn);
     ampEqOn = apvts.getRawParameterValue (ids::ampEqOn);
     const char* names[5] = { ids::ampGain, ids::ampBass, ids::ampMid, ids::ampTreble, ids::ampLevel };
@@ -551,68 +535,6 @@ void RigChainProcessor::syncFiles()
 void RigChainProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     OfxProcessor::setStateInformation (data, sizeInBytes);
-    if (! apvts.state.hasProperty (ids::stateVersion)) // a loaded state replaces the properties too
-        migrateFromVersion1();
-    // an Octaver saved before it had Mode and Oct +2 holds 0.5 in both: show what it did, Mono and no second octave
-    for (int p = 0; p < kPositions; ++p)
-        if ((int) places[(size_t) p].type->load() == Octaver && places[(size_t) p].k[5]->load() == 0.5f)
-            for (int k : { 4, 5 })
-                apvts.getParameter (ids::knob (p, k))->setValueNotifyingHost (0.0f);
-    apvts.state.setProperty (ids::stateVersion, 2, nullptr);
     syncFiles();
-}
-
-void RigChainProcessor::migrateFromVersion1()
-{
-    const auto set = [this] (const juce::String& id, float value01)
-    { apvts.getParameter (id)->setValueNotifyingHost (value01); };
-
-    for (int p = 0; p < kPositions; ++p)
-    {
-        const int type = (int) places[(size_t) p].type->load();
-        const auto defaults = PedalData::ofType (type);
-        for (int k = 6; k < kMaxKnobs; ++k)
-            set (ids::knob (p, k), defaults.k[(size_t) k]);
-        const auto old = [this, p] (int k) { return places[(size_t) p].k[(size_t) k]->load(); };
-        const auto put = [&] (int k, float real)
-        { set (ids::knob (p, k), knobPosition (pedalInfo (type).knobs[k], real)); };
-
-        if (type == Phaser) // the list was 4|6|8: the same number of stages in 2|4|6|8
-            set (ids::knob (p, 3), (float) (juce::roundToInt (old (3) * 2.0f) + 1) / 3.0f);
-        if (type == TrebleBooster)
-            set (ids::knob (p, 3), 0.0f); // Standard, the only transistor there was
-        if (type == Wah)
-            set (ids::knob (p, 4), 0.0f); // Modern, the only voice there was
-        if (type == Octaver)
-            for (int k : { 3, 4, 5 }) // no octave up, and Mono: all there was
-                set (ids::knob (p, k), 0.0f);
-        else if (type == Delay)
-        {
-            // Off, 1/2, 1/4, 1/4D, 1/8, 1/8D, 1/8T, 1/16 -> tempo source and division
-            static constexpr int division[8] = { 12, 15, 12, 13, 9, 10, 11, 6 };
-            const int sync = juce::jlimit (0, 7, juce::roundToInt (old (1) * 7.0f));
-            put (6, (float) division[sync]);
-            put (1, sync == 0 ? 0.0f : 1.0f);
-        }
-        else if (type == GuitarSynth)
-        {
-            // the old voice: square waves, one low-pass of Q 2, the envelope of the picking
-            put (3, 100.0f * std::pow (50.0f, old (3))); // old range 100..5000 Hz
-            put (15, 3.0f); // Square
-            put (16, 3.0f); // Square
-            put (17, 0.0f); // Low-pass 12
-            put (18, 0.0f);
-            for (int k : { 6, 7, 10, 14 }) // detune, shape, sustain, LFO depth
-                set (ids::knob (p, k), 0.0f);
-            set (ids::knob (p, 8), std::log (4.0f) / std::log (24.0f)); // Q 2
-            put (9, 1.0f);
-            put (11, 10.0f);
-            put (12, 8.0f);
-            put (20, 1.0f); // Bass: the old detector reached down to the low E of a bass
-        }
-    }
-
-    const bool eq = ampKnobs[1]->load() != 5.0f || ampKnobs[2]->load() != 5.0f || ampKnobs[3]->load() != 5.0f;
-    set (ids::ampEqOn, eq ? 1.0f : 0.0f);
 }
 } // namespace ofx::rigchain

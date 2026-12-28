@@ -64,4 +64,4 @@ odd multiple of 180 degrees. Feedback network, stereo, pre delay, wet mode and m
 or of the number of stages is cross faded over 20 ms. States and user presets saved without `structure` load as Notches
 (declared default); a new instance and the Default preset are Stages, 4. The other factory presets stay on Notches.
 
-Structure tests: 1/2/3/4 notches for 2/4/6/8 stages, stability at +-99 % feedback, old states and presets, no clicks.
+Structure tests: 1/2/3/4 notches for 2/4/6/8 stages, stability at +-99 % feedback, default structure and factory presets, no clicks.

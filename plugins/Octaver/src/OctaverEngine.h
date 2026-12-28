@@ -23,9 +23,11 @@ struct Params
 };
 
 /** The divider of one note: a square wave at half and a quarter of the tracked period switches the sign of the
-    filtered signal. The note follower tells which period that is: the filters are set for it at once, and a zero
-    crossing that comes too soon to be the next period (a strong harmonic, the noise of a dying string) does not
-    switch. Until the follower has heard the note the crossings alone decide. */
+    filtered signal. The note follower tells which period that is and its period commands: a zero crossing near the
+    time the next switch is due keeps the phase of the string; one far from it (a strong harmonic, the noise of a
+    dying string) does not switch, and when none comes in time the sign turns over all the same, in a few
+    milliseconds, moving a little at a time towards where the string is. From an attack until the follower has heard the note the crossings alone decide. When the note is
+    no longer heard and dies away the voices below close. */
 class Divider
 {
 public:
@@ -38,6 +40,8 @@ public:
         for (auto& f : lock)
             f.prepare (fs);
         envDecay = std::exp (-1.0 / (0.050 * fs));
+        peakDecay = std::exp (-1.0 / (kPeakFall * fs));
+        softStep = 2.0 / (0.004 * fs);
         reset();
     }
     void reset() noexcept
@@ -50,8 +54,11 @@ public:
         env = envY = envF = minPeriod = 0.0;
         waiting = false;
         sinceNew = 0;
-        sign1 = sign2 = 1.0;
-        armed = false;
+        sign1 = sign2 = gain1 = gain2 = gate = 1.0;
+        slew = 2.0;
+        peak = 0.0;
+        closed = armed = false;
+        missing = 0;
         sinceCrossing = 0;
         setTracking (400.0);
     }
@@ -61,10 +68,13 @@ public:
     {
         if (follower.push (x))
         {
-            waiting = false;
             const double hz = follower.hz();
-            if (std::abs (0.92 * fs / hz - minPeriod) > 0.05 * minPeriod)
+            const bool other = std::abs (0.92 * fs / hz - minPeriod) > 0.05 * minPeriod;
+            if (other)
                 sinceNew = 0;
+            if (other || waiting || closed)
+                peak = envY; // the level of this note is measured from here
+            waiting = closed = false;
             minPeriod = 0.92 * fs / hz;
             for (auto& f : lock)
                 f.set (dsp::SvfFilter::Mode::BandPass, hz, 4.0);
@@ -72,35 +82,73 @@ public:
                 setTracking (hz);
         }
         if (follower.attacked())
+        {
             waiting = true; // until the follower has heard what was struck, the crossings alone decide again
+            closed = false;
+            peak = 0.0;
+        }
         const double y = track[1].process (track[0].process (x));
         // the fundamental of the followed note alone (no phase shift at its pitch): where the switching is timed
         const double f = lock[1].process (lock[0].process (y));
         // only once that filter has rung up: until then the signal itself, which is there at once
         envY = std::max (std::abs (y), envY * envDecay);
         envF = std::max (std::abs (f), envF * envDecay);
+        peak = std::max (peak * peakDecay, envY);
         sinceNew = std::min (sinceNew + 1, 1 << 20);
-        const bool locked = ! waiting && follower.hz() > 0.0 && sinceNew > 8 * minPeriod && envF > 0.15 * envY;
+        const bool known = ! waiting && follower.hz() > 0.0;
+        const bool locked = known && sinceNew > 8 * minPeriod && envF > 0.15 * envY;
         const double z = locked ? f : y;
         env = std::max (std::abs (z), env * envDecay);
         if (sinceCrossing < (1 << 20))
             ++sinceCrossing;
+        // not heard any more and falling faster than a string rings: the note is over. What rings on without a clear
+        // pitch (a chord) keeps its voices, or gets them back
+        if (known && follower.silentFor() > kGoneAfter && envY < kGoneLevel * peak)
+            closed = true;
+        else if (closed && envY > kBackLevel * peak && env > floor)
+            closed = false;
+        bool crossed = false;
         if (z < -0.3 * env)
             armed = true;
         else if (armed && z >= 0.0 && env > floor)
         {
             armed = false;
-            if (locked && sinceCrossing < minPeriod)
-                return output (y, one, two);
-            sign1 = -sign1;
-            if (sign1 > 0.0)
-                sign2 = -sign2;
-            const double hz = fs / std::max (1, sinceCrossing);
-            sinceCrossing = 0;
-            if ((waiting || follower.hz() <= 0.0) && hz > 40.0 && hz < 1500.0)
-                setTracking (trackedHz + 0.3 * (hz - trackedHz));
+            crossed = true;
         }
-        else if (sinceCrossing == (int) (0.1 * fs))
+        if (! known || follower.silentFor() > kTrustFor) // no longer heard: the string itself decides again
+        {
+            if (crossed && ! closed)
+            {
+                flip (false);
+                const double hz = fs / std::max (1, sinceCrossing);
+                sinceCrossing = 0;
+                if (hz > 40.0 && hz < 1500.0)
+                    setTracking (trackedHz + 0.3 * (hz - trackedHz));
+            }
+        }
+        else if (! closed)
+        {
+            const double period = fs / follower.hz();
+            // near the time it is due, or the first after a long rest
+            if (crossed && (std::abs (sinceCrossing - period) <= kWindow * period || sinceCrossing > 2.0 * period))
+            {
+                flip (false);
+                sinceCrossing = missing = 0;
+            }
+            else if (crossed && locked && missing >= 2)
+            {
+                // several periods on the forced time: the string is elsewhere, move there a little at a time
+                const double off = sinceCrossing < 0.5 * period ? sinceCrossing : sinceCrossing - period;
+                sinceCrossing -= (int) std::clamp (off, -kNudge * period, kNudge * period);
+            }
+            else if (env > floor && sinceCrossing >= (1.0 + kLate) * period && sinceCrossing < 2.0 * period)
+            {
+                flip (true); // none where it was due: switch all the same, and count from where it was due
+                sinceCrossing = (int) (kLate * period);
+                ++missing;
+            }
+        }
+        if (sinceCrossing == (int) (0.1 * fs))
         {
             minPeriod = 0.0;
             setTracking (400.0); // the note is over: listen wide again
@@ -109,11 +157,26 @@ public:
     }
 
 private:
+    // in periods: how far before the due time a crossing is taken, how long it is waited for, how fast the phase is
+    // moved; and when a note is over (s, share of its recent peak, which falls with the time constant kPeakFall, s)
+    static constexpr double kWindow = 0.1, kLate = 0.025, kGoneAfter = 0.03, kGoneLevel = 0.3, kNudge = 0.02;
+    static constexpr double kPeakFall = 0.25, kBackLevel = 0.6, kTrustFor = 0.1;
+
+    /** The next period. `soft`: not at a zero of the signal, so the sign turns over in 4 ms. */
+    void flip (bool soft) noexcept
+    {
+        sign1 = -sign1;
+        if (sign1 > 0.0)
+            sign2 = -sign2;
+        slew = soft ? softStep : 2.0;
+    }
     void output (double y, double& one, double& two) noexcept
     {
-        const double o1 = y * sign1;
-        one = 1.5 * out1[1].process (out1[0].process (o1));
-        two = 2.0 * out2[1].process (out2[0].process (o1 * sign2));
+        gain1 += std::clamp (sign1 - gain1, -slew, slew);
+        gain2 += std::clamp (sign1 * sign2 - gain2, -slew, slew);
+        gate += std::clamp ((closed ? 0.0 : 1.0) - gate, -0.5 * softStep, 0.5 * softStep);
+        one = gate * 1.5 * out1[1].process (out1[0].process (y * gain1));
+        two = gate * 2.0 * out2[1].process (out2[0].process (y * gain2));
     }
     void setTracking (double hz) noexcept
     {
@@ -126,12 +189,14 @@ private:
         for (auto& f : out2)
             f.set (M::LowPass, std::clamp (hz * 0.45, 40.0, 400.0), 0.707);
     }
-    double fs = 44100.0, env = 0.0, envDecay = 0.0, sign1 = 1.0, sign2 = 1.0, trackedHz = 400.0, floor = 1.0e-4;
+    double fs = 44100.0, env = 0.0, envDecay = 0.0, peakDecay = 0.0, sign1 = 1.0, sign2 = 1.0, trackedHz = 400.0, floor = 1.0e-4;
     int sinceCrossing = 0;
     bool armed = false;
     double minPeriod = 0.0, envY = 0.0, envF = 0.0;
     int sinceNew = 0;
-    bool waiting = false;
+    bool waiting = false, closed = false;
+    int missing = 0;
+    double gain1 = 1.0, gain2 = 1.0, gate = 1.0, peak = 0.0, slew = 2.0, softStep = 0.01;
     follow::NoteFollower follower;
     dsp::SvfFilter track[2], out1[2], out2[2], lock[2];
 };

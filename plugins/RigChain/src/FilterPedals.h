@@ -139,13 +139,12 @@ public:
     void setKnobs (const float* k, const dsp::HostTempo&) override
     {
         const auto& info = pedalInfo (Octaver);
-        params.engine = stepIndex (info.knobs[5], k[5]) == 1 ? octaver::kPolyEngine : octaver::kMonoEngine;
-        params.gain[octaver::kSub1] = 2.0 * k[0];
-        params.gain[octaver::kSub2] = 2.0 * k[1];
-        params.gain[octaver::kDry] = 2.0 * k[2];
-        params.gain[octaver::kUp1] = 2.0 * k[3];
-        // a Mode that was never set (0.5) marks a state from before these two knobs: there was no second octave up
-        params.gain[octaver::kUp2] = k[5] == 0.5f ? 0.0 : 2.0 * k[4];
+        params.engine = stepIndex (info.knobs[0], k[0]) == 1 ? octaver::kPolyEngine : octaver::kMonoEngine;
+        params.gain[octaver::kSub1] = 2.0 * k[1];
+        params.gain[octaver::kSub2] = 2.0 * k[2];
+        params.gain[octaver::kDry] = 2.0 * k[3];
+        params.gain[octaver::kUp1] = 2.0 * k[4];
+        params.gain[octaver::kUp2] = 2.0 * k[5];
     }
     void process (float* l, float* r, int n) override
     {
