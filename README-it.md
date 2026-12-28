@@ -1,4 +1,8 @@
 <p align="center">
+  <a href="README.md">English</a> | <b>Italiano</b>
+</p>
+
+<p align="center">
   <img src="docs/images/officinafx-icon-256.png" width="128" height="128" alt="Icona OfficinaFX">
 </p>
 
@@ -6,10 +10,6 @@
 
 <p align="center">
   <b>OfficinaFX</b> è una suite libera e open source di <b>70 plugin di effetti audio</b> nei formati <b>VST3</b> e <b>LV2</b> per Linux, Windows e macOS: dinamica, equalizzazione, modulazione, riverbero, saturazione, strumenti stereo e di misura, restauro audio.
-</p>
-
-<p align="center">
-  <a href="README.md">English</a> | <b>Italiano</b>
 </p>
 
 Ogni plugin è stereo, con interruttore Mono, preset e un'interfaccia vettoriale ridimensionabile. L'interfaccia è disponibile in inglese (predefinito) e in italiano; la lingua si sceglie per ciascun plugin dal menu nella barra superiore.

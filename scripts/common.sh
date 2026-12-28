@@ -294,11 +294,13 @@ ofx_require_archivers() {
 # xz -9e with a 256 MiB dictionary, on one thread: every plugin contains the same JUCE code, and
 # only a dictionary that large finds it again in the next plugins (about 43 MB for the 70 Linux
 # VST3 plugins, 54 MB with 7-Zip and its executable filter). Compressing needs about 2.7 GB of
-# memory, extracting about 260 MB. The files are in name order, owned by 0:0 (they would get the
+# memory, extracting about 260 MB. A 32-bit xz cannot get that much memory ("Cannot allocate
+# memory" in the 32-bit Linux containers): there the dictionary is 128 MiB (about 1.4 GB to
+# compress, 130 MB to extract, 1.6 MB more for the VST3 plugins). The files are in name order, owned by 0:0 (they would get the
 # builder's user and group when extracted as root) and, on macOS, without the "._" metadata files.
 # Symbolic links stay links (the i686-linux one of the 32-bit VST3 bundles).
 ofx_archive() {
-  local parent="$1" base="$2" list owner
+  local parent="$1" base="$2" list owner dict=256MiB
   ofx_require_archivers
   ARCHIVE="$base.tar.xz"
   shift 2
@@ -307,11 +309,12 @@ ofx_archive() {
   else
     owner=(--uid 0 --gid 0 --numeric-owner --no-mac-metadata) # bsdtar (macOS)
   fi
+  [ "$(getconf LONG_BIT 2>/dev/null)" != 32 ] || dict=128MiB
   list="$(mktemp)"
   (cd "$parent" && find "$@" | LC_ALL=C sort) > "$list"
   rm -f "$ARCHIVE" "$base.7z" # also the .7z of the same format that older versions of the scripts made
   (cd "$parent" && COPYFILE_DISABLE=1 tar "${owner[@]}" --no-recursion -cf - -T "$list") |
-    xz -T1 -c --lzma2=preset=9e,dict=256MiB > "$ARCHIVE"
+    xz -T1 -c --lzma2=preset=9e,dict=$dict > "$ARCHIVE"
   rm -f "$list"
 }
 

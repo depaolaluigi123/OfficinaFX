@@ -1,4 +1,8 @@
 <p align="center">
+  <b>English</b> | <a href="README-it.md">Italiano</a>
+</p>
+
+<p align="center">
   <img src="docs/images/officinafx-icon-256.png" width="128" height="128" alt="OfficinaFX icon">
 </p>
 
@@ -6,10 +10,6 @@
 
 <p align="center">
   <b>OfficinaFX</b> is a free and open-source suite of <b>70 audio effect plugins</b> in <b>VST3</b> and <b>LV2</b> formats for Linux, Windows and macOS: dynamics, EQ, modulation, reverb, saturation, stereo and metering tools, and audio restoration.
-</p>
-
-<p align="center">
-  <b>English</b> | <a href="README-it.md">Italiano</a>
 </p>
 
 Every plugin is stereo, with a Mono switch, presets and a resizable vector GUI. The interface is available in English (default) and Italian; the language is chosen per plugin from the menu in the header bar.
