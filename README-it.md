@@ -30,7 +30,7 @@ Ogni plugin è descritto in `plugins/<Nome>/SPEC-it.md`.
 
 ## Installazione
 
-Estrai il file `.7z` del tuo sistema (se il sistema non riesce ad aprirlo, installa [7-Zip](https://www.7-zip.org); su Debian/Ubuntu `sudo apt install p7zip-full`, su macOS `brew install sevenzip`). Per ogni sistema ci sono due archivi, uno per formato: `…-VST3.7z` contiene la cartella `OfficinaFX` con i plugin VST3, `…-LV2.7z` la cartella `OfficinaFX-LV2` con i plugin LV2. Scarica il formato che usa la tua DAW, oppure entrambi.
+Estrai il file `.tar.xz` del tuo sistema: su Linux e macOS con `tar -xf <file>` (o dal file manager), su Windows 11 (23H2 o successivo) da Esplora file (tasto destro, Estrai tutto), sulle versioni precedenti di Windows con [7-Zip](https://www.7-zip.org). Per ogni sistema ci sono due archivi, uno per formato: `…-VST3.tar.xz` contiene la cartella `OfficinaFX` con i plugin VST3, `…-LV2.tar.xz` la cartella `OfficinaFX-LV2` con i plugin LV2. Scarica il formato che usa la tua DAW, oppure entrambi.
 
 Su Linux puoi anche installare i plugin dai repository dei pacchetti: vedi [Pacchetti per Linux](#pacchetti-per-linux-apt-dnf-aur).
 
@@ -62,8 +62,8 @@ In LV2 l'ingresso sidechain di un plugin è sempre presente, anche quando non vi
 Per esempio, su Linux:
 
 ```
-7z x OfficinaFX-linux-64bit-VST3.7z
-7z x OfficinaFX-linux-64bit-LV2.7z
+tar -xf OfficinaFX-linux-64bit-VST3.tar.xz
+tar -xf OfficinaFX-linux-64bit-LV2.tar.xz
 mkdir -p ~/.vst3 ~/.lv2
 cp -r OfficinaFX ~/.vst3/
 cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/
@@ -110,9 +110,9 @@ Un plugin compilato funziona solo sul sistema per cui è stato creato, ma il cod
 
 | Sistema | Requisiti |
 |---|---|
-| Windows (64 e 32 bit) | Visual Studio 2022 o i suoi Build Tools, CMake, Git, [7-Zip](https://www.7-zip.org) (lo script va avviato in Git Bash) |
+| Windows (64 e 32 bit) | Visual Studio 2022 o i suoi Build Tools, CMake, Git (lo script va avviato in Git Bash, che contiene tar e xz) |
 | Linux (x86 a 64 e a 32 bit) | Docker |
-| macOS 10.15+ (Apple Silicon e Intel, solo 64 bit) | strumenti da riga di comando di Xcode, CMake, 7-Zip (`brew install sevenzip`) |
+| macOS 10.15+ (Apple Silicon e Intel, solo 64 bit) | strumenti da riga di comando di Xcode, CMake, xz (`brew install xz`) |
 
 Serve CMake 3.22 o successivo (le immagini Docker lo contengono già). La prima compilazione richiede una connessione internet, perché scarica JUCE 7.0.12.
 
@@ -129,13 +129,13 @@ Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni in
 
 | Sistema | File (`<formato>` è `VST3` o `LV2`) |
 |---|---|
-| Linux 64 bit | `dist/linux-<variante>/OfficinaFX-linux-64bit[-<variante>]-<formato>.7z` |
-| Linux 32 bit | `dist/linux-<variante>-32bit/OfficinaFX-linux-32bit[-<variante>]-<formato>.7z` |
-| Windows 64 bit | `dist/windows/OfficinaFX-windows-64bit-<formato>.7z` |
-| Windows 32 bit | `dist/windows-32bit/OfficinaFX-windows-32bit-<formato>.7z` |
-| macOS (solo 64 bit) | `dist/macos/OfficinaFX-macos-64bit-universal-<formato>.7z` |
+| Linux 64 bit | `dist/linux-<variante>/OfficinaFX-linux-64bit[-<variante>]-<formato>.tar.xz` |
+| Linux 32 bit | `dist/linux-<variante>-32bit/OfficinaFX-linux-32bit[-<variante>]-<formato>.tar.xz` |
+| Windows 64 bit | `dist/windows/OfficinaFX-windows-64bit-<formato>.tar.xz` |
+| Windows 32 bit | `dist/windows-32bit/OfficinaFX-windows-32bit-<formato>.tar.xz` |
+| macOS (solo 64 bit) | `dist/macos/OfficinaFX-macos-64bit-universal-<formato>.tar.xz` |
 
-Una compilazione Debug aggiunge `-debug` alla fine, ad esempio `OfficinaFX-windows-64bit-VST3-debug.7z`.
+Una compilazione Debug aggiunge `-debug` alla fine, ad esempio `OfficinaFX-windows-64bit-VST3-debug.tar.xz`.
 
 `build.sh` compila le versioni a 64 bit. Quelle a 32 bit si compilano a richiesta (vedi sotto) e le compila GitHub Actions.
 
@@ -177,7 +177,7 @@ Librerie per la compilazione `native` su Linux (Debian/Ubuntu):
 ```
 sudo apt install build-essential cmake git pkg-config libasound2-dev libfreetype6-dev \
   libfontconfig1-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev \
-  libxcomposite-dev libxrender-dev libgl1-mesa-dev xvfb p7zip-full
+  libxcomposite-dev libxrender-dev libgl1-mesa-dev xvfb xz-utils
 ```
 
 Si può usare anche CMake direttamente: vedi la sezione "Build" di `docs/ARCHITECTURE-it.md`.

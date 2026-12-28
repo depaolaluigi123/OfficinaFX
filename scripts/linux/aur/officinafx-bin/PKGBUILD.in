@@ -18,8 +18,8 @@ optdepends=('libxcursor: mouse cursors in the plugin windows'
             'libxrandr: display scaling'
             'libxrender: drawing in the plugin windows')
 options=(!strip !debug)
-source=("OfficinaFX-$pkgver-VST3.7z::$url/releases/download/$_tag/OfficinaFX-linux-64bit-VST3.7z"
-        "OfficinaFX-$pkgver-LV2.7z::$url/releases/download/$_tag/OfficinaFX-linux-64bit-LV2.7z")
+source=("OfficinaFX-$pkgver-VST3.tar.xz::$url/releases/download/$_tag/OfficinaFX-linux-64bit-VST3.tar.xz"
+        "OfficinaFX-$pkgver-LV2.tar.xz::$url/releases/download/$_tag/OfficinaFX-linux-64bit-LV2.tar.xz")
 sha256sums=('@SHA256_VST3@'
             '@SHA256_LV2@')
 
