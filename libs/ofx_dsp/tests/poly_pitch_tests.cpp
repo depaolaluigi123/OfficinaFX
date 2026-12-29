@@ -122,8 +122,8 @@ void print (const char* name, const Score& s)
                  s.expected, s.found, s.extra, s.f1(), 1000.0 * median (s.onsetErrors), 1000.0 * median (s.delays));
 }
 
-// Provisional: low on purpose, it only catches a recogniser that is broken. The real figures and the bars to put back
-// (0.97 single notes, 0.92 chords, 0.9 the rest, 0.8 worst chord and dynamics) are in RIPRESA_AUDIO_TO_MIDI.md.
+// Provisional: low on purpose, it only catches a recogniser that is broken. The bars to put back: 0.97 single notes,
+// 0.92 chords, 0.9 the rest, 0.8 worst chord and dynamics.
 constexpr double kLowBar = 0.2;
 
 PolyPitchDetector::Config bassConfig()
