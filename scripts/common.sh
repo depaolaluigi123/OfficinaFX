@@ -289,7 +289,9 @@ ofx_install() {
   fi
   local dest="$vst3_dir/OfficinaFX"
   if ofx_builds_format VST3; then
-    compgen -G "$1/*.vst3" >/dev/null || ofx_die "no VST3 plugins to install in $1"
+    # Not compgen -G: it would read brackets in the path of the folder as a pattern.
+    local found=("$1"/*.vst3)
+    [ -d "${found[0]}" ] || ofx_die "no VST3 plugins to install in $1"
     $as_root mkdir -p "$dest"
     # All the plugins (no --only): nothing of the previous installation stays.
     [ -n "$ONLY" ] || $as_root find "$dest/" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -321,7 +323,8 @@ ofx_install() {
 
   ofx_builds_format LV2 || return 0
   lv2_src="$(dirname "$1")/OfficinaFX-LV2"
-  compgen -G "$lv2_src/*.lv2" >/dev/null || ofx_die "no LV2 plugins to install in $lv2_src"
+  local found=("$lv2_src"/*.lv2)
+  [ -d "${found[0]}" ] || ofx_die "no LV2 plugins to install in $lv2_src"
   if [ "$INSTALL_SYSTEM" -eq 1 ]; then lv2_dir="$(ofx_system_lv2_dir)"; else lv2_dir="$(ofx_lv2_dir)"; fi
   $as_root mkdir -p "$lv2_dir"
   [ "$INSTALL_SYSTEM" -eq 0 ] || $as_root chmod a+rx "$lv2_dir"
