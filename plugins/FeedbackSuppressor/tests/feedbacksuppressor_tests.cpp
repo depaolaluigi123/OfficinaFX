@@ -87,6 +87,7 @@ OFX_TEST (bypass) { ofxtest::checkBypass<Plugin>(); }
 OFX_TEST (translations) { ofxtest::checkTranslations<Plugin>(); }
 OFX_TEST (editor) { ofxtest::checkEditorRenders<Plugin>(); }
 OFX_TEST (param_text) { ofxtest::checkParameterText<Plugin>(); }
+OFX_TEST (presets) { ofxtest::checkPresetsProcess<Plugin>(); }
 
 OFX_TEST (growing_sine_is_notched_within_300_ms)
 {
