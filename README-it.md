@@ -188,7 +188,7 @@ Si può usare anche CMake direttamente: vedi la sezione "Build" di `docs/ARCHITE
 
 ## Test
 
-Per ogni plugin girano tre tipi di test, tutti registrati in CTest: i test unitari (`<Nome>_44100`, `<Nome>_96000`, etichetta `unit`), un controllo VST3 (`<Nome>_vst3`, etichetta `vst3`) e un controllo LV2 (`<Nome>_lv2`, etichetta `lv2`). I controlli, `scripts/plugin_check`, caricano il `.vst3` o il `.lv2` finito come farebbe un host e verificano dati di scansione, stereo, parametri, audio con più frequenze e dimensioni di blocco (valori finiti, limitati, non silenzio), modifiche casuali dei parametri, salvataggio e caricamento dello stato, nuova preparazione, cicli di creazione e distruzione ed editor. Il tempo di elaborazione è stampato solo a titolo informativo.
+Per ogni plugin girano tre tipi di test, tutti registrati in CTest: i test unitari (`<Nome>_44100`, `<Nome>_96000`, etichetta `unit`), un controllo VST3 (`<Nome>_vst3`, etichetta `vst3`) e un controllo LV2 (`<Nome>_lv2`, etichetta `lv2`). I controlli, `scripts/plugin_check`, caricano il `.vst3` o il `.lv2` finito come farebbe un host e verificano dati di scansione, stereo, parametri, audio con più frequenze e dimensioni di blocco (valori finiti, limitati, non silenzio), modifiche casuali dei parametri, salvataggio e caricamento dello stato, i preset di fabbrica in LV2 (elencati dall'host, caricati uno per uno), nuova preparazione, cicli di creazione e distruzione ed editor. Il tempo di elaborazione è stampato solo a titolo informativo.
 
 ```
 bash scripts/build.sh --build-only   # compila plugin e test senza eseguire nulla

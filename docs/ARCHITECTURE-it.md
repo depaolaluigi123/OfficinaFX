@@ -103,7 +103,7 @@ un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
   hanno i propri: `libs/ofx_dsp/tests`, `libs/ofx_gui/tests` (`ofx_dsp_tests`, `ofx_gui_tests`).
 - Ogni plugin ha anche due controlli da host sui bundle finiti, `<Nome>_vst3` e `<Nome>_lv2` (etichette `vst3`
   e `lv2`): `scripts/plugin_check` carica il `.vst3` o il `.lv2` con il codice di hosting di JUCE e controlla dati di
-  scansione, stereo, parametri, audio, stato, ciclo di vita ed editor. Non serve scrivere nulla per averli.
+  scansione, stereo, parametri, audio, stato, i preset LV2, ciclo di vita ed editor. Non serve scrivere nulla per averli.
 - L'harness è `libs/ofx_test` (`#include <ofx/test/OfxTest.h>` e `<ofx/test/ProcessorTests.h>`): `OFX_TEST`,
   `OFX_CHECK`, `OFX_CHECK_NEAR`, generatori di segnali (`sine`, `noise`, `impulse`, `silence`, `constant`, `denormal`),
   misure (`peakDb`, `rmsDb`, `peakDbTail`, ...), `ofxtest::Rig<Processor>` (processor preparato, `set(id, valore)`,
