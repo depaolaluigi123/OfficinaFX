@@ -103,7 +103,8 @@ ofx_builds_format() { case " $FORMATS " in *" $1 "*) return 0 ;; *) return 1 ;; 
 ofx_check_system_install() {
   case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
-      net session >/dev/null 2>&1 ||
+      # fltmc needs elevation and, unlike "net session", no Windows service.
+      fltmc >/dev/null 2>&1 ||
         ofx_die "--system needs administrator rights: start Git Bash with 'Run as administrator'" ;;
     *)
       [ -z "${SUDO_USER:-}" ] ||
@@ -268,7 +269,8 @@ ofx_system_lv2_dir() {
 
 # ofx_install <folder with the .vst3 bundles> <VST3 folder>
 # Installs the VST3 plugins in the "OfficinaFX" folder inside the VST3 folder (the same folder the
-# release archives contain). Copies of the same plugins left directly in the VST3 folder by an older
+# release archives contain). Without --only that folder is emptied first, and the "Officina *.lv2"
+# bundles are removed from the LV2 folder, so that only the new plugins stay. Copies of the same plugins left directly in the VST3 folder by an older
 # installation are removed: the DAW would show those plugins twice.
 # The LV2 bundles, in the sibling folder OfficinaFX-LV2, go directly into the user's LV2 folder
 # (ofx_lv2_dir): LV2 hosts do not look into subfolders. Bundles with the same name are replaced.
@@ -277,7 +279,7 @@ ofx_system_lv2_dir() {
 # written with sudo where needed and made readable by everybody.
 ofx_install() {
   local bundle name vst3_dir="${2:?}" user_vst3_dir="$2" lv2_src lv2_dir
-  local as_root=""
+  local as_root="" in_user_folder=0 loose=0
   if [ "$INSTALL_SYSTEM" -eq 1 ]; then
     vst3_dir="$(ofx_system_vst3_dir)"
     case "$(uname -s)" in
@@ -287,34 +289,45 @@ ofx_install() {
   fi
   local dest="$vst3_dir/OfficinaFX"
   if ofx_builds_format VST3; then
-    [ -d "$1" ] || ofx_die "no VST3 plugins to install in $1"
+    compgen -G "$1/*.vst3" >/dev/null || ofx_die "no VST3 plugins to install in $1"
     $as_root mkdir -p "$dest"
+    # All the plugins (no --only): nothing of the previous installation stays.
+    [ -n "$ONLY" ] || $as_root find "$dest/" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     for bundle in "$1"/*.vst3; do
       [ -d "$bundle" ] || continue
       name="$(basename "$bundle")"
       $as_root rm -rf "$dest/$name"
       $as_root cp -R "$bundle" "$dest/"
       $as_root rm -rf "$vst3_dir/$name"
+      if [ "$INSTALL_SYSTEM" -eq 1 ]; then
+        [ ! -d "$user_vst3_dir/OfficinaFX/$name" ] || in_user_folder=1
+        [ ! -d "$user_vst3_dir/$name" ] || loose=1
+      fi
       [ "$INSTALL_SYSTEM" -eq 0 ] || $as_root chmod -R a+rX "$dest/$name"
     done
-    if [ -f "$1/VERSION" ]; then $as_root cp "$1/VERSION" "$dest/"; fi
+    $as_root rm -f "$dest/VERSION" # the name used by older versions of the scripts
+    if [ -f "$1/VERSION-OfficinaFX" ]; then $as_root cp "$1/VERSION-OfficinaFX" "$dest/"; fi
     # Also with a restrictive umask, every user must be able to read the plugins.
     if [ "$INSTALL_SYSTEM" -eq 1 ]; then
       $as_root chmod a+rx "$vst3_dir" "$dest"
-      [ ! -f "$dest/VERSION" ] || $as_root chmod a+r "$dest/VERSION"
-      [ ! -d "$user_vst3_dir/OfficinaFX" ] ||
-        ofx_info "Warning: $user_vst3_dir/OfficinaFX also exists: your DAW may show the VST3 plugins twice"
+      [ ! -f "$dest/VERSION-OfficinaFX" ] || $as_root chmod a+r "$dest/VERSION-OfficinaFX"
+      [ "$in_user_folder" -eq 0 ] ||
+        ofx_info "Warning: the same plugins are also in $user_vst3_dir/OfficinaFX: your DAW may show the VST3 plugins twice"
+      [ "$loose" -eq 0 ] ||
+        ofx_info "Warning: the same plugins are also in $user_vst3_dir: your DAW may show the VST3 plugins twice"
     fi
     ofx_info "Installed the VST3 plugins in $dest"
   fi
 
   ofx_builds_format LV2 || return 0
   lv2_src="$(dirname "$1")/OfficinaFX-LV2"
-  [ -d "$lv2_src" ] || ofx_die "no LV2 plugins to install in $lv2_src"
+  compgen -G "$lv2_src/*.lv2" >/dev/null || ofx_die "no LV2 plugins to install in $lv2_src"
   if [ "$INSTALL_SYSTEM" -eq 1 ]; then lv2_dir="$(ofx_system_lv2_dir)"; else lv2_dir="$(ofx_lv2_dir)"; fi
   $as_root mkdir -p "$lv2_dir"
   [ "$INSTALL_SYSTEM" -eq 0 ] || $as_root chmod a+rx "$lv2_dir"
   local duplicates=0
+  # As for VST3; there is no OfficinaFX folder here, so only the bundles with our prefix are removed.
+  [ -n "$ONLY" ] || $as_root find "$lv2_dir/" -mindepth 1 -maxdepth 1 -name 'Officina *.lv2' -exec rm -rf {} +
   for bundle in "$lv2_src"/*.lv2; do
     [ -d "$bundle" ] || continue
     name="$(basename "$bundle")"
@@ -412,7 +425,7 @@ ofx_apply_icons() {
         printf '[Desktop Entry]\nIcon=./.officinafx.png\n' > "$folder/.directory"
       done ;;
     windows)
-      # Windows shows desktop.ini icons only for folders with the read-only attribute (see README.txt).
+      # Windows shows desktop.ini icons only for folders with the read-only attribute (see README-OfficinaFX.txt).
       for folder in "$package" "$package"/*.vst3 "$lv2"/*.lv2; do
         [ -d "$folder" ] || continue
         local ico=PlugIn.ico
@@ -500,11 +513,12 @@ ofx_build() {
   [ "$count" -gt 0 ] || count=$lv2_count
   [ -z "${OFX_MAX_GLIBC:-}" ] || ofx_check_glibc "$(dirname "$package")" "$OFX_MAX_GLIBC"
   # Every archive is complete on its own: the README, the license, the notices and the version.
+  # "OfficinaFX" in the names: the LV2 archive is extracted straight into the shared LV2 folder.
   for folder in "${folders[@]}"; do
-    cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$folder/"
-    cp "$ROOT_DIR/LICENSE" "$folder/LICENSE.txt"
-    cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$folder/"
-    ofx_version > "$folder/VERSION"
+    cp "$ROOT_DIR/scripts/${system%%-*}/README.txt" "$folder/README-OfficinaFX.txt"
+    cp "$ROOT_DIR/LICENSE" "$folder/LICENSE-OfficinaFX.txt"
+    cp "$ROOT_DIR/THIRD_PARTY_NOTICES.txt" "$folder/THIRD_PARTY_NOTICES-OfficinaFX.txt"
+    ofx_version > "$folder/VERSION-OfficinaFX"
   done
   ofx_apply_icons "$package" "$system"
 

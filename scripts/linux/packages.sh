@@ -125,7 +125,7 @@ ofx_package() {
     src="$src/$folder"
   fi
 
-  version="$(tr -d '[:space:]' < "$src/VERSION")"
+  version="$(tr -d '[:space:]' < "$src/VERSION-OfficinaFX")"
   [ -n "$version" ] && [ "$version" != unknown ] || ofx_die "no version in $(basename "$archive")"
   version="$(ofx_package_version "$version")"
   glibc="$(ofx_min_glibc "$src")"
@@ -138,8 +138,9 @@ ofx_package() {
   # The documents go to the documentation folder; the README (how to copy the plugins by hand)
   # and the folder icon of the file managers are only for the archives.
   mkdir -p "$work/docs-$format"
-  mv "$src/LICENSE.txt" "$src/THIRD_PARTY_NOTICES.txt" "$work/docs-$format/"
-  rm -f "$src/README.txt" "$src/VERSION" "$src/.directory" "$src/.officinafx.png"
+  mv "$src/LICENSE-OfficinaFX.txt" "$work/docs-$format/LICENSE.txt"
+  mv "$src/THIRD_PARTY_NOTICES-OfficinaFX.txt" "$work/docs-$format/THIRD_PARTY_NOTICES.txt"
+  rm -f "$src/README-OfficinaFX.txt" "$src/VERSION-OfficinaFX" "$src/.directory" "$src/.officinafx.png"
 
   if [ "$format" = vst3 ]; then
     label=VST3 dest=/usr/lib/vst3/OfficinaFX
