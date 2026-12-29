@@ -42,6 +42,6 @@ package_officinafx-lv2-bin() {
   provides=(officinafx-lv2)
   conflicts=(officinafx-lv2)
   install -d "$pkgdir/usr/lib/lv2"
-  cp -a "$srcdir/OfficinaFX-LV2/"*.lv2 "$pkgdir/usr/lib/lv2/"
-  _docs "$srcdir/OfficinaFX-LV2"
+  cp -a "$srcdir/"*.lv2 "$pkgdir/usr/lib/lv2/"
+  _docs "$srcdir"
 }
