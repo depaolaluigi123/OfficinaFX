@@ -116,12 +116,17 @@ Serve CMake 3.22 o successivo (le immagini Docker lo contengono già). La prima 
 
 ```
 ./build.sh                # tutte le versioni possibili su questo computer, compresse in dist/
-./build_and_install.sh        # solo la versione per questo computer, installata nelle tue cartelle VST3 e LV2
-./build_and_install_vst3.sh   # lo stesso, ma compila e installa solo i plugin VST3
-./build_and_install_lv2.sh    # lo stesso, ma compila e installa solo i plugin LV2
+./build_and_install_user.sh          # solo la versione per questo computer, installata per l'utente corrente
+./build_and_install_user_vst3.sh     # lo stesso, ma compila e installa solo i plugin VST3
+./build_and_install_user_lv2.sh      # lo stesso, ma compila e installa solo i plugin LV2
+./build_and_install_system.sh        # come sopra, ma installa per tutti gli utenti (serve l'amministratore)
+./build_and_install_system_vst3.sh   # per tutti gli utenti, solo VST3
+./build_and_install_system_lv2.sh    # per tutti gli utenti, solo LV2
 ```
 
-Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni indicate sotto. Su Linux `build_and_install.sh` compila una sola variante: la `standard`, o una più vecchia se il tuo sistema lo richiede. Installa tutti i plugin VST3 nella sottocartella `OfficinaFX` della tua cartella VST3 (su Linux `~/.vst3/OfficinaFX/`, la stessa cartella degli archivi) e i plugin LV2 direttamente nella tua cartella LV2 (su Linux `~/.lv2/`, su macOS `~/Library/Audio/Plug-Ins/LV2/`, su Windows `%APPDATA%\LV2\`), e sostituisce quelli già installati con lo stesso nome (anche i VST3 che si trovano direttamente nella cartella VST3); se un test fallisce, non installa nulla. `build_and_install_vst3.sh` e `build_and_install_lv2.sh` compilano, testano e installano solo il loro formato (passano `--format vst3` o `--format lv2`), quindi sono più veloci; i plugin dell'altro formato già installati restano come sono.
+Richiamano gli script con lo stesso nome in `scripts/` e accettano le opzioni indicate sotto. Su Linux `build_and_install_user.sh` compila una sola variante: la `standard`, o una più vecchia se il tuo sistema lo richiede. Installa tutti i plugin VST3 nella sottocartella `OfficinaFX` della tua cartella VST3 (su Linux `~/.vst3/OfficinaFX/`, la stessa cartella degli archivi) e i plugin LV2 direttamente nella tua cartella LV2 (su Linux `~/.lv2/`, su macOS `~/Library/Audio/Plug-Ins/LV2/`, su Windows `%APPDATA%\LV2\`), e sostituisce quelli già installati con lo stesso nome (anche i VST3 che si trovano direttamente nella cartella VST3); se un test fallisce, non installa nulla. `build_and_install_user_vst3.sh` e `build_and_install_user_lv2.sh` compilano, testano e installano solo il loro formato (passano `--format vst3` o `--format lv2`), quindi sono più veloci; i plugin dell'altro formato già installati restano come sono.
+
+Gli script `build_and_install_system*.sh` fanno lo stesso per tutti gli utenti del computer: VST3 in `/usr/local/lib/vst3/OfficinaFX/` e LV2 in `/usr/local/lib/lv2/` su Linux, in `/Library/Audio/Plug-Ins/VST3/OfficinaFX/` e `/Library/Audio/Plug-Ins/LV2/` su macOS, in `C:\Program Files\Common Files\VST3\OfficinaFX\` e `C:\Program Files\Common Files\LV2\` su Windows. Avviali senza `sudo`: la password viene chiesta solo per copiare i plugin; su Windows apri Git Bash con "Esegui come amministratore". Le copie installate per l'utente corrente restano: eliminale, altrimenti la DAW può mostrare i plugin due volte.
 
 `build.sh` compila per tutti i sistemi possibili sul tuo computer, esegue i test e mette in `dist/` due file compressi per sistema, uno con i plugin VST3 e uno con i plugin LV2, ciascuno con un `README.txt`, le licenze e la versione. Per scegliere un solo sistema basta nominarlo: `bash scripts/build.sh linux`. Si può anche avviare direttamente `scripts/<sistema>/build.sh`.
 
@@ -166,6 +171,7 @@ Ogni variante esiste anche a 32 bit (`standard-32bit`, `old_distros-32bit`, `man
 | `--unit` / `--vst3` / `--lv2` | esegue solo i test unitari / solo i controlli VST3 / solo i controlli LV2 |
 | `--no-editor` | i controlli VST3 e LV2 non aprono gli editor |
 | `--install` | copia i plugin anche nella sottocartella `OfficinaFX` della tua cartella VST3 personale e nella tua cartella LV2 personale |
+| `--system` | come `--install`, ma nelle cartelle per tutti gli utenti (servono i permessi di amministratore) |
 | `--debug` | compilazione Debug |
 | `--clean` | riparte da una cartella di compilazione vuota |
 | `--jobs N` | numero di processi in parallelo |
@@ -200,7 +206,7 @@ bash scripts/test.sh old_distros     # Linux: indica la variante da provare (pre
 
 - `plugins/`: una cartella per plugin, con sorgenti, test e SPEC.
 - `libs/`: codice condiviso (`ofx_dsp`, `ofx_core`, `ofx_gui`, `ofx_test`).
-- `build.sh`, `build_and_install.sh`, `build_and_install_vst3.sh`, `build_and_install_lv2.sh`: scorciatoie per gli script con lo stesso nome in `scripts/`.
+- `build.sh`, `build_and_install_user*.sh`, `build_and_install_system*.sh`: scorciatoie per gli script con lo stesso nome in `scripts/`.
 - `scripts/`: script di compilazione.
 - `.github/workflows/`: build e release automatiche.
 - `templates/`: punto di partenza per un nuovo plugin.

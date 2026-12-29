@@ -6,6 +6,7 @@ CONFIG=Release
 RUN_TESTS=1
 BUILD_ONLY=0
 INSTALL=0
+INSTALL_SYSTEM=0    # --system: install for all users instead of the current one
 CLEAN=0
 JOBS=""
 ONLY=""
@@ -43,6 +44,7 @@ Options:
   --lv2           run only the LV2 checks (default: every kind)
   --no-editor     the VST3 and LV2 checks do not open the plugin editor
   --install       also copy the plugins to "OfficinaFX" in your VST3 folder and to your LV2 folder
+  --system        like --install, but for all users (system folders; needs administrator rights)
   --clean         delete this system's build folder first
   --jobs N        number of parallel compile jobs (default: all cores)
   -h, --help      show this help
@@ -76,6 +78,7 @@ ofx_parse_options() {
       --no-tests)   ofx_build_only_option "$1"; RUN_TESTS=0 ;;
       --build-only) ofx_build_only_option "$1"; BUILD_ONLY=1 ;;
       --install)    ofx_build_only_option "$1"; INSTALL=1 ;;
+      --system)     ofx_build_only_option "$1"; INSTALL=1; INSTALL_SYSTEM=1 ;;
       --clean)      ofx_build_only_option "$1"; CLEAN=1 ;;
       -h|--help)    echo "Usage: $(basename "$(dirname "$0")")/$(basename "$0") [options]"; ofx_options_help; exit 0 ;;
       *)            ofx_die "unknown option: $1 (see --help)" ;;
@@ -86,6 +89,7 @@ ofx_parse_options() {
     "VST3 lv2") ofx_die "--lv2 runs the LV2 checks, but --format vst3 builds no LV2 plugin" ;;
     "LV2 vst3") ofx_die "--vst3 runs the VST3 checks, but --format lv2 builds no VST3 plugin" ;;
   esac
+  [ "$INSTALL_SYSTEM" -eq 0 ] || ofx_check_system_install
   case "$JOBS" in ""|*[!0-9]*) [ -z "$JOBS" ] || ofx_die "--jobs needs a number" ;; esac
   if [ -z "$JOBS" ]; then
     JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
@@ -94,6 +98,19 @@ ofx_parse_options() {
 
 # ofx_builds_format <VST3|LV2>: true when this build makes that format.
 ofx_builds_format() { case " $FORMATS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+# ofx_check_system_install: fails before the build when the system folders could not be written.
+ofx_check_system_install() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      net session >/dev/null 2>&1 ||
+        ofx_die "--system needs administrator rights: start Git Bash with 'Run as administrator'" ;;
+    *)
+      [ -z "${SUDO_USER:-}" ] ||
+        ofx_die "do not use sudo to start the script (the build would run as root): it asks for the password when needed"
+      [ "$(id -u)" -eq 0 ] || command -v sudo >/dev/null 2>&1 || ofx_die "--system needs sudo (or run as root)" ;;
+  esac
+}
 
 ofx_require() { command -v "$1" >/dev/null 2>&1 || ofx_die "'$1' was not found. $2"; }
 
@@ -233,6 +250,22 @@ ofx_lv2_dir() {
   esac
 }
 
+# ofx_system_vst3_dir, ofx_system_lv2_dir: the folders for all users on this system.
+ofx_system_vst3_dir() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) echo "$(cygpath -u "${COMMONPROGRAMFILES:?}")/VST3" ;;
+    Darwin)               echo "/Library/Audio/Plug-Ins/VST3" ;;
+    *)                    echo "/usr/local/lib/vst3" ;;
+  esac
+}
+ofx_system_lv2_dir() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) echo "$(cygpath -u "${COMMONPROGRAMFILES:?}")/LV2" ;;
+    Darwin)               echo "/Library/Audio/Plug-Ins/LV2" ;;
+    *)                    echo "/usr/local/lib/lv2" ;;
+  esac
+}
+
 # ofx_install <folder with the .vst3 bundles> <VST3 folder>
 # Installs the VST3 plugins in the "OfficinaFX" folder inside the VST3 folder (the same folder the
 # release archives contain). Copies of the same plugins left directly in the VST3 folder by an older
@@ -240,35 +273,59 @@ ofx_lv2_dir() {
 # The LV2 bundles, in the sibling folder OfficinaFX-LV2, go directly into the user's LV2 folder
 # (ofx_lv2_dir): LV2 hosts do not look into subfolders. Bundles with the same name are replaced.
 # Only the formats in FORMATS are installed (--format): the other folder is left as it is.
+# With --system both folders are the ones for all users (the <VST3 folder> argument is not used),
+# written with sudo where needed and made readable by everybody.
 ofx_install() {
-  local bundle name vst3_dir="${2:?}" lv2_src lv2_dir
+  local bundle name vst3_dir="${2:?}" user_vst3_dir="$2" lv2_src lv2_dir
+  local as_root=""
+  if [ "$INSTALL_SYSTEM" -eq 1 ]; then
+    vst3_dir="$(ofx_system_vst3_dir)"
+    case "$(uname -s)" in
+      MINGW*|MSYS*|CYGWIN*) ;; # the script already runs as administrator
+      *) [ "$(id -u)" -eq 0 ] || as_root=sudo ;;
+    esac
+  fi
   local dest="$vst3_dir/OfficinaFX"
   if ofx_builds_format VST3; then
     [ -d "$1" ] || ofx_die "no VST3 plugins to install in $1"
-    mkdir -p "$dest"
+    $as_root mkdir -p "$dest"
     for bundle in "$1"/*.vst3; do
       [ -d "$bundle" ] || continue
       name="$(basename "$bundle")"
-      rm -rf "$dest/$name"
-      cp -R "$bundle" "$dest/"
-      rm -rf "$vst3_dir/$name"
+      $as_root rm -rf "$dest/$name"
+      $as_root cp -R "$bundle" "$dest/"
+      $as_root rm -rf "$vst3_dir/$name"
+      [ "$INSTALL_SYSTEM" -eq 0 ] || $as_root chmod -R a+rX "$dest/$name"
     done
-    if [ -f "$1/VERSION" ]; then cp "$1/VERSION" "$dest/"; fi
+    if [ -f "$1/VERSION" ]; then $as_root cp "$1/VERSION" "$dest/"; fi
+    # Also with a restrictive umask, every user must be able to read the plugins.
+    if [ "$INSTALL_SYSTEM" -eq 1 ]; then
+      $as_root chmod a+rx "$vst3_dir" "$dest"
+      [ ! -f "$dest/VERSION" ] || $as_root chmod a+r "$dest/VERSION"
+      [ ! -d "$user_vst3_dir/OfficinaFX" ] ||
+        ofx_info "Warning: $user_vst3_dir/OfficinaFX also exists: your DAW may show the VST3 plugins twice"
+    fi
     ofx_info "Installed the VST3 plugins in $dest"
   fi
 
   ofx_builds_format LV2 || return 0
   lv2_src="$(dirname "$1")/OfficinaFX-LV2"
   [ -d "$lv2_src" ] || ofx_die "no LV2 plugins to install in $lv2_src"
-  lv2_dir="$(ofx_lv2_dir)"
-  mkdir -p "$lv2_dir"
+  if [ "$INSTALL_SYSTEM" -eq 1 ]; then lv2_dir="$(ofx_system_lv2_dir)"; else lv2_dir="$(ofx_lv2_dir)"; fi
+  $as_root mkdir -p "$lv2_dir"
+  [ "$INSTALL_SYSTEM" -eq 0 ] || $as_root chmod a+rx "$lv2_dir"
+  local duplicates=0
   for bundle in "$lv2_src"/*.lv2; do
     [ -d "$bundle" ] || continue
     name="$(basename "$bundle")"
-    rm -rf "$lv2_dir/$name"
-    cp -R "$bundle" "$lv2_dir/"
+    $as_root rm -rf "$lv2_dir/$name"
+    $as_root cp -R "$bundle" "$lv2_dir/"
+    [ "$INSTALL_SYSTEM" -eq 0 ] || $as_root chmod -R a+rX "$lv2_dir/$name"
+    if [ "$INSTALL_SYSTEM" -eq 1 ] && [ -d "$(ofx_lv2_dir)/$name" ]; then duplicates=1; fi
   done
   ofx_info "Installed the LV2 plugins in $lv2_dir"
+  [ "$duplicates" -eq 0 ] ||
+    ofx_info "Warning: the same plugins are also in $(ofx_lv2_dir): your DAW may show the LV2 plugins twice"
 }
 
 # ofx_check_glibc <folder> <maximum version>: fails if a plugin needs a newer glibc.
