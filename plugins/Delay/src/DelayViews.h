@@ -1,4 +1,4 @@
-// Officina Delay - custom views: the echo preview and the draggable multi-tap timeline.
+// Officina Delay - custom views: the echo preview, the draggable multi-tap timeline and the machine view.
 #pragma once
 
 #include <ofx/gui/LanguageAware.h>
@@ -6,6 +6,8 @@
 
 namespace ofx::delay
 {
+class DelayProcessor;
+
 /** Draws the expected repeats (height = level, colour = channel) for the Single and Ping-pong engines. */
 class EchoView : public juce::Component, private gui::LanguageAware
 {
@@ -42,5 +44,24 @@ private:
 
     juce::AudioProcessorValueTreeState& apvts;
     int dragged = -1;
+};
+/** Animated tape transport or magnetic drum (Tape and Drum engines): record head, playback heads and the
+    recorded signal travelling past them. The editor repaints it at 30 Hz. */
+class MachineView : public juce::Component, private gui::LanguageAware
+{
+public:
+    explicit MachineView (DelayProcessor& processor);
+    void paint (juce::Graphics&) override;
+
+private:
+    void languageChanged() override { repaint(); }
+    void paintTape (juce::Graphics&, float phase, int heads, double timeMs);
+    void paintDrum (juce::Graphics&, float phase, int heads, double timeMs);
+    void paintOilCan (juce::Graphics&, float phase, int heads, double timeMs);
+    float levelAt (float age) const;   ///< recorded level `age` turns after the record head
+    bool headOn (int head) const;      ///< head 0 .. 3
+    float headVolume (int head) const; ///< tape and drum, 0 .. 1
+
+    DelayProcessor& proc;
 };
 } // namespace ofx::delay

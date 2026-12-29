@@ -8,6 +8,7 @@
 #include <ofx/gui/LanguageAware.h>
 #include <ofx/gui/OfxLookAndFeel.h>
 #include <ofx/gui/Theme.h>
+#include <ofx/gui/ValueEntry.h>
 
 #include <functional>
 #include <memory>
@@ -40,12 +41,30 @@ public:
     void setDimmed (bool dimmed) { setAlpha (dimmed ? 0.45f : 1.0f); }
     juce::String getCaption() const;
     juce::String getValueText() const;
+    /** Opens the field for typing the value (what a right click does, on the knob or on its texts). */
+    void openEntry();
+    /** Sets the value from a typed text, as one gesture for the host. Meaningless text is ignored. */
+    void applyText (const juce::String& typed);
+    gui::ValueEntry& getEntry() noexcept { return entry; }
+    void mouseDown (const juce::MouseEvent&) override;
 
 private:
+    /** Leaves the right button to the PedalKnob. */
+    struct Dial : juce::Slider
+    {
+        std::function<void()> onRightClick;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        bool rightPress = false;
+    };
+
     RigChainProcessor& proc;
     const int position, index;
     KnobDef def;
-    juce::Slider slider;
+    Dial slider;
+    gui::ValueEntry entry;
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
 };
 
@@ -107,8 +126,11 @@ private:
     void rebuild();
     void refreshButtons();
     /** The knobs of the present type shown as menu buttons at the sides of the footswitch. */
-    juce::Range<int> buttonKnobs() const noexcept;
+    juce::Array<int> buttonKnobs() const;
     PedalKnob& knob (int index);
+    int delayMode() const;
+    /** The Delay: what is shown depends on its mode and on the "Heads" view. */
+    void showDelayControls (int mode);
     void stepSpeed (int direction);
     void addTypes (juce::PopupMenu&) const;
 
@@ -136,7 +158,8 @@ private:
 
     Footswitch footswitch;
     std::unique_ptr<juce::ButtonParameterAttachment> footAttachment;
-    juce::TextButton remove { "x" }, tapButton, divisionButton, typeButton;
+    juce::TextButton remove { "x" }, tapButton, divisionButton, typeButton, headsButton;
+    int shownMode = -1; ///< of the delay
     Arrow slowerArrow { false }, fasterArrow { true };
     std::array<juce::TextButton, 6> choiceButtons; ///< see buttonKnobs()
     std::unique_ptr<EqPanel> eqPanel;

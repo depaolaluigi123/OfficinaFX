@@ -3,6 +3,8 @@
 
 #include <PedalSlot.h>
 #include <DelayPedal.h>
+#include <TimePedals.h>
+#include "OldPedals.h"
 #include <../../Octaver/src/NoteFollower.h>
 #include <../../Octaver/src/OctaverEngine.h>
 
@@ -623,5 +625,811 @@ OFX_TEST (delay_subdivisions)
                 peak = i;
         std::printf ("    1/8 dotted of 500 ms: repeat %d at %.2f ms\n", repeat, 1000.0 * (peak - 10) / fs());
         OFX_CHECK_NEAR ((peak - 10) / fs(), 0.375 * repeat, 0.0004);
+    }
+}
+
+// ---------------------------------------------------------------- delay, reverb and the new time pedals
+namespace
+{
+/** Sets a knob with steps to one of them. */
+void setStep (Knobs& k, int type, int index, int step)
+{
+    k[(size_t) index] = (float) step / (float) (pedalInfo (type).knobs[index].steps != nullptr
+                                                    ? stepNames (pedalInfo (type).knobs[index]).size() - 1 : 1);
+}
+
+void setValue (Knobs& k, int type, int index, float value) { k[(size_t) index] = knobPosition (pedalInfo (type).knobs[index], value); }
+
+/** Delay pedal, wet only, 300 ms, the heads at the centre. */
+Knobs echo (int mode, int character, bool reverse = false)
+{
+    auto k = defaults (Delay);
+    setValue (k, Delay, 0, 300.0f);
+    k[4] = 1.0f;
+    setStep (k, Delay, 5, mode);
+    setStep (k, Delay, 7, character);
+    setStep (k, Delay, 8, reverse ? 1 : 0);
+    for (int h = 0; h < 4; ++h)
+        setValue (k, Delay, DelayPedal::kPanKnob + h, 0.0f);
+    return k;
+}
+
+double peakOf (const Signal& s) { double p = 0.0; for (float v : s) p = std::isfinite (v) ? std::max (p, (double) std::abs (v)) : 1.0e30; return p; }
+
+Stereo runPedal (Pedal& pedal, const Knobs& k, const Signal& in)
+{
+    Stereo s { in, in };
+    for (size_t i = 0; i < in.size(); i += 128)
+    {
+        pedal.setKnobs (k.data(), {});
+        pedal.process (s.l.data() + i, s.r.data() + i, (int) std::min<size_t> (128, in.size() - i));
+    }
+    return s;
+}
+
+/** Noise for half a second, then silence. */
+Signal burst (double seconds)
+{
+    Signal in ((size_t) ofxtest::samples (seconds), 0.0f);
+    const auto n = ofxtest::noise (ofxtest::samples (0.5), 0.2f, 5);
+    std::copy (n.begin(), n.end(), in.begin());
+    return in;
+}
+
+/** Runs with `before`, then with `after`, and returns the largest step of the output around the change. */
+double stepAtChange (int type, const Knobs& before, const Knobs& after, double& steady)
+{
+    auto pedal = createPedal (type);
+    pedal->prepare (fs(), 128);
+    const auto in = tone (2.0, 110.0, -20.0);
+    Stereo s { in, in };
+    const size_t change = in.size() / 2;
+    for (size_t i = 0; i < in.size(); i += 128)
+    {
+        pedal->setKnobs ((i < change ? before : after).data(), {});
+        pedal->process (s.l.data() + i, s.r.data() + i, (int) std::min<size_t> (128, in.size() - i));
+    }
+    const int c = (int) change, w = ofxtest::samples (0.1);
+    steady = std::max (maxStep (s.l, c - w, c - 200), maxStep (s.l, (int) s.l.size() - w, (int) s.l.size()));
+    return maxStep (s.l, c - 200, c + w);
+}
+} // namespace
+
+OFX_TEST (delay_old_voices_are_bit_identical)
+{
+    const auto in = burst (2.0);
+    struct Case { int oldMode, mode, character; };
+    for (const Case c : { Case { 0, 0, 0 }, Case { 1, 0, 1 }, Case { 2, 0, 2 }, Case { 3, 1, 0 } })
+        for (float toneKnob : { 0.2f, 0.9f })
+        {
+            auto k = echo (c.mode, c.character);
+            k[2] = 0.7f;
+            k[3] = toneKnob;
+            reference::OldDelay old;
+            old.mode = c.oldMode;
+            old.prepare (fs(), 128);
+            DelayPedal now;
+            now.prepare (fs(), 128);
+            const auto a = runPedal (old, k, in), b = runPedal (now, k, in);
+            OFX_CHECK (a.l == b.l && a.r == b.r);
+        }
+}
+
+namespace
+{
+/** Heads of the delay pedal on alternate sides. */
+void alternatePans (Knobs& k)
+{
+    for (int h = 0; h < 4; ++h)
+        setValue (k, Delay, DelayPedal::kPanKnob + h, h % 2 == 0 ? -50.0f : 50.0f);
+}
+} // namespace
+
+OFX_TEST (delay_machine_heads)
+{
+    const auto& info = pedalInfo (Delay);
+    const auto names = stepNames (info.knobs[5]);
+    OFX_CHECK (names.size() == 6 && names[2] == "Tape Echo" && names[3] == "Drum Echo" && names[5] == "Oil Can");
+    for (int mode : { 2, 3, 5 })
+    {
+        const int heads = mode == 5 ? 2 : 4;
+        auto k = echo (mode, 0);
+        // the last head at 600 ms, for the drum from its long record head
+        setValue (k, Delay, 0, mode == 5 ? 600.0f : mode == 2 ? 300.0f : 150.0f);
+        setStep (k, Delay, DelayPedal::kRecordKnob, 1);
+        alternatePans (k);
+        k[2] = 0.0f;
+        k[3] = 1.0f;
+        Signal in ((size_t) ofxtest::samples (1.0), 0.0f);
+        in[10] = 0.5f;
+        const auto out = run (Delay, k, in);
+        for (int h = 1; h <= heads; ++h)
+        {
+            const double share = mode == 3 ? (4.0 + h) / 8.0 : (double) h / heads;
+            const int from = 10 + ofxtest::samples (0.6 * share - 0.006), n = ofxtest::samples (0.012);
+            const double left = rms (out.l, from, n), right = rms (out.r, from, n);
+            OFX_CHECK (left > 1.0e-4);
+            if (mode != 5) // alternate sides
+                OFX_CHECK (h % 2 == 1 ? left > 1.5 * right : right > 1.5 * left);
+        }
+    }
+}
+
+namespace
+{
+/** Drum mode, wet only, the last head at 600 ms from the long record head, full volumes, no feedback, brightest tone. */
+Knobs drum (int record)
+{
+    auto k = echo (3, 0);
+    setValue (k, Delay, 0, 150.0f);
+    k[2] = 0.0f;
+    k[3] = 1.0f;
+    for (int h = 0; h < 4; ++h)
+        setValue (k, Delay, DelayPedal::kVolumeKnob + h, 100.0f);
+    setStep (k, Delay, DelayPedal::kRecordKnob, record);
+    alternatePans (k);
+    return k;
+}
+
+/** 500 ms: the heads do not cancel a 110 Hz tone, and the two record heads hear it in antiphase. */
+Knobs drum500 (int record)
+{
+    auto k = drum (record);
+    setValue (k, Delay, 0, 125.0f);
+    return k;
+}
+} // namespace
+
+OFX_TEST (delay_heads_repeat_like_echoes)
+{
+    for (int mode : { 2, 3 })
+    {
+        auto k = echo (mode, 0); // short record head
+        setValue (k, Delay, 0, 350.0f);
+        k[2] = 0.5f;
+        Signal in ((size_t) ofxtest::samples (2.5), 0.0f);
+        in[10] = 0.5f;
+        const auto out = run (Delay, k, in);
+        double before = 1.0;
+        std::printf ("    delay mode %d, echoes:", mode);
+        for (int i = 1; i <= 12; ++i)
+        {
+            const double level = rms (out.l, 10 + ofxtest::samples (0.175 * i - 0.006), ofxtest::samples (0.014));
+            std::printf (" %.1f", 20.0 * std::log10 (level));
+            OFX_CHECK (level > 1.0e-5 && level < 1.03 * before); // never louder than the one before
+            before = level;
+        }
+        std::printf (" dB\n");
+    }
+}
+
+OFX_TEST (delay_heads_centred_or_on_alternate_sides)
+{
+    const auto noise = ofxtest::noise (ofxtest::samples (1.5), 0.3f, 7);
+    for (int mode : { 2, 3 })
+    {
+        auto k = echo (mode, 0);
+        for (int h = 0; h < 4; ++h)
+            OFX_CHECK_NEAR (knobValue (pedalInfo (Delay).knobs[DelayPedal::kPanKnob + h], defaults (Delay)[DelayPedal::kPanKnob + h]),
+                            h % 2 == 0 ? -50.0 : 50.0, 1.0e-3);
+        const auto centred = run (Delay, k, noise);
+        OFX_CHECK (centred.l == centred.r);
+        auto on = k;
+        alternatePans (on);
+        const auto sides = run (Delay, on, noise);
+        OFX_CHECK (sides.l != sides.r);
+        for (const auto& pair : { std::pair<Knobs, Knobs> { k, on }, { on, k } })
+        {
+            double steady = 0.0;
+            const double step = stepAtChange (Delay, pair.first, pair.second, steady);
+            OFX_CHECK (step < 2.0 * steady + 0.01);
+        }
+    }
+    // the volumes work in the tape too
+    auto mute = echo (2, 0);
+    for (int h = 0; h < 4; ++h)
+        setValue (mute, Delay, DelayPedal::kVolumeKnob + h, 0.0f);
+    OFX_CHECK (ofxtest::peakLinear (run (Delay, mute, noise).l, 0, noise.size()) == 0.0);
+}
+
+OFX_TEST (typed_values_of_every_knob)
+{
+    int checked = 0;
+    for (int type = 1; type < kNumPedalTypes; ++type)
+        for (int i = 0; i < pedalInfo (type).numKnobs; ++i)
+        {
+            const auto& d = pedalInfo (type).knobs[i];
+            for (float at : { 0.0f, 0.13f, 0.37f, 0.5f, 0.81f, 1.0f })
+            {
+                // what the knob shows, typed again, shows the same
+                const auto shown = knobText (d, at);
+                float k = -1.0f;
+                const bool ok = parseKnob (d, shown, {}, k);
+                OFX_CHECK (ok && k >= 0.0f && k <= 1.0f && knobText (d, k) == shown);
+                if (! ok || knobText (d, k) != shown)
+                    std::printf ("    %s, %s: \"%s\" -> \"%s\"\n", pedalInfo (type).name, d.label, shown.toRawUTF8(), knobText (d, k).toRawUTF8());
+                ++checked;
+            }
+            float k = -1.0f;
+            for (const char* nothing : { "", "abc", "-", "dB" })
+                OFX_CHECK (! parseKnob (d, nothing, {}, k));
+            if (d.law == Law::Steps)
+                continue;
+            OFX_CHECK (parseKnob (d, "999999", {}, k) && k == 1.0f);
+            OFX_CHECK (parseKnob (d, "-999999", {}, k) && (k == 0.0f || (d.law == Law::AutoHz && knobValue (d, k) == d.min))); // 0 = Auto
+        }
+    std::printf ("    %d typed values\n", checked);
+    const auto& time = pedalInfo (Delay).knobs[0];
+    float a = 0.0f, b = 0.0f;
+    OFX_CHECK (parseKnob (time, "1,5 s", {}, a) && parseKnob (time, "1500", {}, b));
+    OFX_CHECK_NEAR (a, b, 1.0e-6);
+    OFX_CHECK_NEAR (knobValue (time, a), 1500.0f, 0.1);
+    const auto& focus = pedalInfo (RawDist).knobs[1];
+    OFX_CHECK (parseKnob (focus, "2k", {}, a) && parseKnob (focus, "2 kHz", {}, b) && a == b);
+    OFX_CHECK_NEAR (knobValue (focus, a), 2000.0f, 0.1);
+    OFX_CHECK (parseKnob (pedalInfo (Delay).knobs[5], "eco a nastro", { "Singolo", "Ping-pong", "Eco a nastro" }, a));
+    OFX_CHECK_NEAR (a, 0.4f, 1.0e-6);
+}
+
+OFX_TEST (delay_drum_record_heads_volume_and_pan)
+{
+    Signal in ((size_t) ofxtest::samples (1.0), 0.0f);
+    in[10] = 0.5f;
+    const int n = ofxtest::samples (0.012);
+    for (int record : { 0, 1 }) // short, long
+    {
+        auto at = [&] (int h) { return 10 + ofxtest::samples (0.6 * (h + 4 * record) / 8.0 - 0.006); };
+        for (int h = 1; h <= 4; ++h)
+        {
+            const int volume = DelayPedal::kVolumeKnob + h - 1, pan = DelayPedal::kPanKnob + h - 1;
+            auto k = drum (record);
+            setValue (k, Delay, pan, 0.0f);
+            const auto full = run (Delay, k, in);
+            setValue (k, Delay, volume, 50.0f);
+            const auto half = run (Delay, k, in);
+            setValue (k, Delay, volume, 0.0f);
+            const auto none = run (Delay, k, in);
+            const double level = rms (full.l, at (h), n);
+            OFX_CHECK (level > 1.0e-4);
+            OFX_CHECK_NEAR (rms (full.r, at (h), n), level, 1.0e-6);
+            OFX_CHECK_NEAR (rms (half.l, at (h), n), 0.5 * level, 1.0e-6);
+            OFX_CHECK (rms (none.l, at (h), n) < 1.0e-6 && rms (none.r, at (h), n) < 1.0e-6);
+            setValue (k, Delay, volume, 100.0f);
+            setValue (k, Delay, pan, -100.0f);
+            const auto left = run (Delay, k, in);
+            OFX_CHECK (rms (left.r, at (h), n) < 1.0e-6 && rms (left.l, at (h), n) > 1.4 * level);
+        }
+    }
+    auto mute = drum (0);
+    mute[2] = 1.0f;
+    for (int h = 0; h < 4; ++h)
+        setValue (mute, Delay, DelayPedal::kVolumeKnob + h, 0.0f);
+    const auto loud = ofxtest::noise (ofxtest::samples (6.0), 1.0f, 4);
+    const auto silent = run (Delay, mute, loud);
+    OFX_CHECK (peakOf (silent.l) == 0.0 && peakOf (silent.r) == 0.0);
+    for (int record : { 0, 1 })
+    {
+        auto k = drum (record);
+        k[2] = 1.0f;
+        for (int h = 0; h < 4; ++h)
+            setValue (k, Delay, DelayPedal::kPanKnob + h, 100.0f);
+        const auto big = run (Delay, k, loud);
+        OFX_CHECK (std::max (peakOf (big.l), peakOf (big.r)) < 12.0);
+    }
+}
+
+OFX_TEST (delay_every_mode_and_character_is_bounded_and_silent)
+{
+    const auto loud = ofxtest::noise (ofxtest::samples (6.0), 1.0f, 4);
+    double worst = 0.0;
+    for (int mode = 0; mode < 6; ++mode)
+        for (int character = 0; character < 5; ++character)
+            for (int extra = 0; extra < 2; ++extra) // reverse and full modulation
+            {
+                auto k = echo (mode, character, extra == 1);
+                setValue (k, Delay, 0, 100.0f);
+                k[2] = k[3] = 1.0f;
+                setStep (k, Delay, 9, extra);
+                k[10] = k[11] = 1.0f;
+                const auto full = run (Delay, k, loud);
+                const double p = std::max (peakOf (full.l), peakOf (full.r));
+                worst = std::max (worst, p);
+                OFX_CHECK (p < 12.0);
+                const auto quiet = run (Delay, k, Signal ((size_t) ofxtest::samples (0.5), 0.0f));
+                OFX_CHECK (peakOf (quiet.l) < 1.0e-9 && peakOf (quiet.r) < 1.0e-9);
+            }
+    std::printf ("    delay, full feedback: worst peak %.2f\n", worst);
+}
+
+OFX_TEST (delay_character_reverse_and_modulation_only_where_they_belong)
+{
+    const auto in = burst (2.0);
+    for (int mode = 0; mode < 6; ++mode)
+    {
+        const auto plain = run (Delay, echo (mode, 0), in);
+        const bool lines = mode == 0 || mode == 1 || mode == 4;
+        std::vector<Signal> heard { plain.l };
+        for (int character = 1; character < 5; ++character)
+        {
+            const auto out = run (Delay, echo (mode, character), in);
+            if (! lines)
+                OFX_CHECK (out.l == plain.l && out.r == plain.r);
+            else
+                for (const auto& other : heard)
+                    OFX_CHECK (out.l != other);
+            heard.push_back (out.l);
+        }
+        const auto back = run (Delay, echo (mode, 0, true), in);
+        OFX_CHECK ((back.l != plain.l) == (mode == 0 || mode == 1));
+
+        // modulation: the knobs do nothing while off, and it changes every mode when on
+        auto k = echo (mode, 0);
+        k[10] = k[11] = 1.0f;
+        const auto off = run (Delay, k, in);
+        OFX_CHECK (off.l == plain.l && off.r == plain.r);
+        setStep (k, Delay, 9, 1);
+        OFX_CHECK (run (Delay, k, in).l != plain.l);
+    }
+}
+
+OFX_TEST (delay_reverse_plays_backwards)
+{
+    // a burst with a falling envelope comes back with a rising one
+    Signal in ((size_t) ofxtest::samples (2.5), 0.0f);
+    const auto t = tone (0.4, 500.0, -9.0);
+    for (size_t i = 0; i < t.size(); ++i)
+        in[i] = t[i] * (float) (1.0 - (double) i / (double) t.size());
+    for (int mode : { 0, 1 })
+    {
+        auto k = echo (mode, 0, true);
+        setValue (k, Delay, 0, 1000.0f);
+        k[2] = 0.0f;
+        const auto out = run (Delay, k, in);
+        const int step = ofxtest::samples (0.02);
+        double best = 0.0, last = 0.0;
+        int at = 0, rising = 0, total = 0;
+        for (int i = 0; i + step <= (int) out.l.size(); i += step)
+            if (const double v = rms (out.l, i, step); v > best)
+            {
+                best = v;
+                at = i;
+            }
+        for (int i = std::max (0, at - 5 * step); i < at; i += step, ++total)
+        {
+            const double v = rms (out.l, i, step);
+            rising += v >= last ? 1 : 0;
+            last = v;
+        }
+        std::printf ("    delay reverse, mode %d: loudest at %.2f s, rising in %d of %d steps before it\n", mode, at / fs(), rising, total);
+        OFX_CHECK (best > 0.03 && at > ofxtest::samples (0.4) && rising >= total - 1);
+    }
+}
+
+OFX_TEST (delay_mono_modulation)
+{
+    // the same input on both sides: the channels stay equal, so their sum cannot flange
+    for (int mode : { 0, 2, 4 })
+    {
+        auto k = echo (mode, 0);
+        setStep (k, Delay, 9, 1);
+        const auto still = run (Delay, echo (mode, 0), tone (2.0, 1000.0, -20.0)), stereo = run (Delay, k, tone (2.0, 1000.0, -20.0));
+        setStep (k, Delay, DelayPedal::kMonoKnob, 1);
+        const auto mono = run (Delay, k, tone (2.0, 1000.0, -20.0));
+        OFX_CHECK (stereo.l != stereo.r && mono.l != still.l);
+        if (mode != 4) // the diffusers differ between left and right by design
+            OFX_CHECK (mono.l == mono.r);
+    }
+}
+
+OFX_TEST (delay_switches_are_click_free)
+{
+    const auto base = echo (0, 0);
+    auto modulated = base;
+    setStep (modulated, Delay, 9, 1);
+    auto monoModulated = modulated;
+    setStep (monoModulated, Delay, DelayPedal::kMonoKnob, 1);
+    for (const auto& pair : { std::pair<Knobs, Knobs> { base, modulated }, { modulated, base }, { modulated, monoModulated }, { monoModulated, modulated }, { base, echo (0, 0, true) },
+                              { echo (0, 0, true), base }, { base, echo (2, 0) }, { echo (3, 0), echo (1, 0) }, { base, echo (4, 0) },
+                              { drum500 (1), drum500 (0) }, { drum500 (0), drum500 (1) } })
+    {
+        double steady = 0.0;
+        const double step = stepAtChange (Delay, pair.first, pair.second, steady);
+        std::printf ("    delay switch: step %.4f, steady %.4f\n", step, steady);
+        OFX_CHECK (step < 2.0 * steady + 0.01);
+    }
+    for (int record : { 0, 1 }) // the tone does not cancel here, so a jump would be seen
+    {
+        double steady = 0.0;
+        const double step = stepAtChange (Delay, drum500 (record), drum500 (1 - record), steady);
+        OFX_CHECK (steady > 5.0e-4 && step < 1.5 * steady);
+    }
+}
+
+OFX_TEST (reverb_types)
+{
+    const auto names = stepNames (pedalInfo (Reverb).knobs[0]);
+    OFX_CHECK (names.size() == 15 && names[2] == "Plate Bright" && names[3] == "Plate Neutral" && names[14] == "Reverse"
+               && names[1] == "Room" && names[6] == "Hall");
+    Signal click ((size_t) ofxtest::samples (6.0), 0.0f);
+    click[10] = 0.5f;
+    double length[15], bright[15];
+    for (int type = 0; type < 15; ++type)
+    {
+        auto k = defaults (Reverb);
+        setStep (k, Reverb, 0, type);
+        k[3] = 0.0f;
+        const auto in = burst (1.0);
+        const auto dry = run (Reverb, k, in);
+        OFX_CHECK (dry.l == in && dry.r == in);
+        k[3] = 1.0f;
+        OFX_CHECK (peakOf (run (Reverb, k, Signal ((size_t) ofxtest::samples (1.0), 0.0f)).l) == 0.0);
+        k[1] = k[2] = 1.0f;
+        const double p = peakOf (run (Reverb, k, ofxtest::noise (ofxtest::samples (4.0), 0.5f, 9)).l);
+        k[1] = k[2] = 0.5f;
+        const auto tail = run (Reverb, k, click);
+        const int second = ofxtest::samples (1.0);
+        length[type] = rms (tail.l, second, second) / std::max (1.0e-12, rms (tail.l, 0, second));
+        double high = 0.0, all = 0.0;
+        for (int i = ofxtest::samples (0.5); i < second; ++i) // how much treble the tail keeps
+        {
+            const double d = (double) tail.l[(size_t) i] - tail.l[(size_t) i - 1], v = tail.l[(size_t) i];
+            high += d * d;
+            all += v * v;
+        }
+        bright[type] = high / std::max (1.0e-20, all);
+        std::printf ("    reverb %-14s peak %.2f, early rms %.5f, late/early %.5f, high/all %.3f\n", names[type].toRawUTF8(), p,
+                     rms (tail.l, 0, second), length[type], bright[type]);
+        OFX_CHECK (p < 16.0 && rms (tail.l, ofxtest::samples (0.01), ofxtest::samples (0.5)) > 1.0e-5);
+        if (type == 12 || type == 13) // gated and non-linear: nothing after the window
+            OFX_CHECK (rms (tail.l, ofxtest::samples (1.5), second) < 1.0e-6);
+    }
+    OFX_CHECK (bright[2] > bright[3] && bright[3] > bright[4] && bright[4] > bright[5]);
+    OFX_CHECK (length[2] < length[3] && length[3] < length[4] && length[4] < length[5]);
+}
+
+OFX_TEST (reverb_reverse_type_is_the_old_reverse_reverb)
+{
+    const auto in = burst (2.0);
+    for (float decay : { 0.0f, 0.6f, 1.0f })
+    {
+        auto k = defaults (Reverb);
+        setStep (k, Reverb, 0, 14);
+        k[1] = decay;
+        k[2] = 0.7f;
+        k[3] = 0.4f;
+        Knobs o {};
+        o[0] = decay;
+        o[1] = 0.7f;
+        o[2] = 0.4f;
+        reference::OldReverseVerb old;
+        old.prepare (fs(), 128);
+        auto now = createPedal (Reverb);
+        now->prepare (fs(), 128);
+        const auto a = runPedal (old, o, in), b = runPedal (*now, k, in);
+        OFX_CHECK (a.l == b.l && a.r == b.r);
+    }
+}
+
+OFX_TEST (reverb_type_changes_are_click_free)
+{
+    for (const auto& pair : { std::pair<int, int> { 3, 14 }, { 14, 6 }, { 6, 12 }, { 12, 7 }, { 8, 2 } })
+    {
+        auto a = defaults (Reverb), b = a;
+        setStep (a, Reverb, 0, pair.first);
+        setStep (b, Reverb, 0, pair.second);
+        double steady = 0.0;
+        const double step = stepAtChange (Reverb, a, b, steady);
+        std::printf ("    reverb %d -> %d: step %.4f, steady %.4f\n", pair.first, pair.second, step, steady);
+        OFX_CHECK (step < 2.0 * steady + 0.02);
+    }
+}
+
+OFX_TEST (multi_delay_character_and_ping_pong)
+{
+    const auto in = burst (2.0);
+    auto k = defaults (MultiDelay);
+    k[4] = 0.7f;
+    k[5] = 0.6f;
+    reference::OldMultiDelay old;
+    old.prepare (fs(), 128);
+    auto now = createPedal (MultiDelay);
+    now->prepare (fs(), 128);
+    const auto a = runPedal (old, k, in), b = runPedal (*now, k, in);
+    OFX_CHECK (a.l == b.l && a.r == b.r);
+    std::vector<Signal> heard { b.l };
+    for (int character = 1; character < 5; ++character)
+    {
+        setStep (k, MultiDelay, 6, character);
+        const auto out = run (MultiDelay, k, in);
+        for (const auto& other : heard)
+            OFX_CHECK (out.l != other);
+        heard.push_back (out.l);
+        k[4] = 1.0f;
+        OFX_CHECK (peakOf (run (MultiDelay, k, ofxtest::noise (ofxtest::samples (6.0), 1.0f, 4)).l) < 12.0);
+        const auto quiet = run (MultiDelay, k, Signal ((size_t) ofxtest::samples (0.5), 0.0f));
+        OFX_CHECK (peakOf (quiet.l) < 1.0e-9 && peakOf (quiet.r) < 1.0e-9);
+        k[4] = 0.7f;
+    }
+
+    // ping-pong: the taps alternate left and right, and the next trip swaps the sides
+    k = defaults (MultiDelay);
+    setValue (k, MultiDelay, 0, 800.0f);
+    setStep (k, MultiDelay, 2, 2); // four taps
+    setStep (k, MultiDelay, 3, 0);
+    k[4] = 0.8f;
+    k[5] = 1.0f;
+    setStep (k, MultiDelay, 7, 1);
+    Signal click ((size_t) ofxtest::samples (2.0), 0.0f);
+    click[0] = 0.5f;
+    const auto out = run (MultiDelay, k, click);
+    for (int tap = 1; tap <= 8; ++tap)
+    {
+        const int from = ofxtest::samples (0.2 * tap - 0.003), n = ofxtest::samples (0.02);
+        const double l = rms (out.l, from, n), r = rms (out.r, from, n);
+        const bool left = tap <= 4 ? (tap & 1) != 0 : (tap & 1) == 0;
+        OFX_CHECK (left ? l > 1.0e-4 && r < 1.0e-6 : r > 1.0e-4 && l < 1.0e-6);
+    }
+    k[4] = 1.0f;
+    OFX_CHECK (peakOf (run (MultiDelay, k, ofxtest::noise (ofxtest::samples (6.0), 1.0f, 4)).l) < 12.0);
+    auto off = k;
+    setStep (off, MultiDelay, 7, 0);
+    double steady = 0.0;
+    OFX_CHECK (stepAtChange (MultiDelay, off, k, steady) < 2.0 * steady + 0.02);
+}
+
+OFX_TEST (multiband_delay_bands)
+{
+    OFX_CHECK (pedalWidth (MultibandDelay) == 2 && pedalWidth (Delay) == 2 && pedalWidth (Reverb) == 1);
+    auto k = defaults (MultibandDelay);
+    for (int band = 0; band < 3; ++band)
+        k[(size_t) (3 * band + 1)] = 0.0f;
+    k[9] = 1.0f;
+    static constexpr double hz[3] = { 60.0, 700.0, 8000.0 }, times[3] = { 0.375, 0.25, 0.125 };
+    for (int band = 0; band < 3; ++band)
+    {
+        Signal in = tone (0.08, hz[band], -12.0);
+        in.resize ((size_t) ofxtest::samples (1.0), 0.0f);
+        const auto out = run (MultibandDelay, k, in);
+        const int n = ofxtest::samples (0.08);
+        const double at = rms (out.l, ofxtest::samples (times[band] + 0.005), n);
+        std::printf ("    multiband delay, band %d: %.4f at its time, %.6f before\n", band, at, rms (out.l, ofxtest::samples (0.095), ofxtest::samples (0.02)));
+        OFX_CHECK (at > 0.05);
+        auto muted = k;
+        muted[(size_t) (3 * band + 2)] = 0.0f;
+        OFX_CHECK (rms (run (MultibandDelay, muted, in).l, ofxtest::samples (times[band] + 0.005), n) < 0.15 * at);
+
+        // synced: 1/4 note at 120 BPM
+        auto synced = k;
+        setStep (synced, MultibandDelay, 10 + band, 2);
+        const auto host = run (MultibandDelay, synced, in, true, 256, HostTempo { 120.0 });
+        OFX_CHECK (rms (host.l, ofxtest::samples (0.505), n) > 0.05);
+    }
+
+    const auto in = burst (2.0);
+    auto dry = k;
+    dry[9] = 0.0f;
+    const auto through = run (MultibandDelay, dry, in);
+    OFX_CHECK (through.l == in && through.r == in);
+    for (int character = 0; character < 5; ++character)
+        for (int ping = 0; ping < 2; ++ping)
+        {
+            auto full = defaults (MultibandDelay);
+            for (int band = 0; band < 3; ++band)
+                full[(size_t) (3 * band + 1)] = 1.0f;
+            full[9] = 1.0f;
+            setStep (full, MultibandDelay, 13, character);
+            setStep (full, MultibandDelay, 14, ping);
+            OFX_CHECK (peakOf (run (MultibandDelay, full, ofxtest::noise (ofxtest::samples (6.0), 1.0f, 4)).l) < 12.0);
+            const auto quiet = run (MultibandDelay, full, Signal ((size_t) ofxtest::samples (0.5), 0.0f));
+            OFX_CHECK (peakOf (quiet.l) < 1.0e-9 && peakOf (quiet.r) < 1.0e-9);
+            if (character > 0 && ping == 0)
+            {
+                auto digital = full;
+                setStep (digital, MultibandDelay, 13, 0);
+                OFX_CHECK (run (MultibandDelay, full, in).l != run (MultibandDelay, digital, in).l);
+            }
+        }
+
+    // ping-pong: the low band starts on the left, the middle one on the right, and the repeats cross over
+    for (int band = 0; band < 2; ++band)
+    {
+        auto p = k;
+        p[(size_t) (3 * band + 1)] = 0.6f;
+        setStep (p, MultibandDelay, 14, 1);
+        Signal note = tone (0.08, hz[band], -12.0);
+        note.resize ((size_t) ofxtest::samples (1.0), 0.0f);
+        const auto out = run (MultibandDelay, p, note);
+        for (int repeat = 1; repeat <= 2; ++repeat)
+        {
+            const int from = ofxtest::samples (times[band] * repeat + 0.01), n = ofxtest::samples (0.06);
+            const double l = rms (out.l, from, n), r = rms (out.r, from, n);
+            OFX_CHECK ((repeat + band) % 2 == 1 ? l > 3.0 * r : r > 3.0 * l);
+        }
+    }
+}
+
+OFX_TEST (delay_bbd_darkens_and_diffuse_stays_on_time)
+{
+    double bright[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        const double seconds = i == 0 ? 0.06 : 0.8;
+        auto k = echo (0, 3);
+        setValue (k, Delay, 0, (float) (1000.0 * seconds));
+        k[2] = 0.0f;
+        k[3] = 1.0f;
+        Signal in ((size_t) ofxtest::samples (1.5), 0.0f);
+        const auto n = ofxtest::noise (ofxtest::samples (0.03), 0.3f, 5);
+        std::copy (n.begin(), n.end(), in.begin());
+        const auto out = run (Delay, k, in);
+        double diff = 0.0, all = 0.0;
+        for (int s = ofxtest::samples (seconds); s < ofxtest::samples (seconds + 0.035); ++s)
+        {
+            const double d = (double) out.l[(size_t) s] - out.l[(size_t) s - 1];
+            diff += d * d;
+            all += (double) out.l[(size_t) s] * out.l[(size_t) s];
+        }
+        bright[i] = diff / std::max (1.0e-20, all);
+    }
+    std::printf ("    bucket line brightness: %.4f at 60 ms, %.4f at 800 ms\n", bright[0], bright[1]);
+    OFX_CHECK (bright[1] < 0.5 * bright[0]);
+
+    auto k = echo (4, 0);
+    setValue (k, Delay, 0, 500.0f);
+    k[2] = 0.0f;
+    k[3] = 1.0f;
+    Signal click ((size_t) ofxtest::samples (1.0), 0.0f);
+    click[0] = 0.5f;
+    const auto out = run (Delay, k, click);
+    double energy = 0.0, moment = 0.0;
+    for (size_t s = 0; s < out.l.size(); ++s)
+    {
+        const double e = (double) out.l[s] * out.l[s] + (double) out.r[s] * out.r[s];
+        energy += e;
+        moment += e * (double) s;
+    }
+    const double centre = moment / std::max (1.0e-20, energy) / fs();
+    std::printf ("    diffuse: centre of the repeat %.1f ms\n", 1000.0 * centre);
+    OFX_CHECK_NEAR (centre, 0.5, 0.012);
+}
+
+OFX_TEST (reverb_bloom_rises_and_multiband_ping_pong_is_click_free)
+{
+    auto k = defaults (Reverb);
+    setStep (k, Reverb, 0, 7);
+    k[3] = 1.0f;
+    Signal click ((size_t) ofxtest::samples (5.0), 0.0f);
+    click[10] = 0.5f;
+    const auto out = run (Reverb, k, click);
+    // from 10 ms: the pedal keeps the dry click
+    const double early = rms (out.l, ofxtest::samples (0.01), ofxtest::samples (0.14)), top = rms (out.l, ofxtest::samples (0.8), ofxtest::samples (0.3)),
+                 late = rms (out.l, ofxtest::samples (4.0), ofxtest::samples (1.0));
+    std::printf ("    bloom: %.6f early, %.6f at the top, %.6f late\n", early, top, late);
+    OFX_CHECK (top > 1.5 * early && late < 0.5 * top);
+
+    auto off = defaults (MultibandDelay), on = off;
+    setStep (on, MultibandDelay, 14, 1);
+    for (const auto& pair : { std::pair<Knobs, Knobs> { off, on }, { on, off } })
+    {
+        double steady = 0.0;
+        const double step = stepAtChange (MultibandDelay, pair.first, pair.second, steady);
+        std::printf ("    multiband ping-pong switch: step %.4f, steady %.4f\n", step, steady);
+        OFX_CHECK (step < 2.0 * steady + 0.02);
+    }
+}
+
+/** The heaviest settings of the time pedals (cpu_per_pedal measures the defaults). */
+OFX_TEST (cpu_time_pedals_at_their_heaviest)
+{
+    if (fs() != 44100.0)
+        return;
+    auto measure = [] (const char* name, int type, const Knobs& k)
+    {
+        const auto in = ofxtest::noise (48000, 0.1f, 3);
+        double best = 1.0e9;
+        for (int pass = 0; pass < 3; ++pass)
+        {
+            auto pedal = createPedal (type);
+            pedal->prepare (48000.0, 128);
+            const auto start = std::chrono::steady_clock::now();
+            runPedal (*pedal, k, in);
+            best = std::min (best, std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count());
+        }
+        std::printf ("    cpu, %% of real time at 48 kHz: %-28s %.2f\n", name, 100.0 * best);
+    };
+    auto multi = defaults (MultiDelay);
+    setStep (multi, MultiDelay, 2, 3);
+    setStep (multi, MultiDelay, 6, 3);
+    setStep (multi, MultiDelay, 7, 1);
+    measure ("multi delay 6 taps BBD ping", MultiDelay, multi);
+    auto bands = defaults (MultibandDelay);
+    setStep (bands, MultibandDelay, 13, 3);
+    measure ("multiband delay BBD", MultibandDelay, bands);
+    auto mod = echo (4, 3);
+    setStep (mod, Delay, 9, 1);
+    measure ("delay diffuse BBD modulation", Delay, mod);
+    for (const auto& [name, type] : { std::pair<const char*, int> { "reverb bloom", 7 }, { "reverb gated", 12 }, { "reverb reverse", 14 } })
+    {
+        auto k = defaults (Reverb);
+        setStep (k, Reverb, 0, type);
+        measure (name, Reverb, k);
+    }
+}
+
+// ---------------------------------------------------------------- bucket brigade
+namespace
+{
+/** A 0.3 sine through the shared stage, after two seconds. */
+Signal bucket (double ms, double hz)
+{
+    ofx::dsp::BbdStage stage;
+    stage.prepare (fs());
+    const int n = ofxtest::samples (2.0);
+    Signal out ((size_t) n);
+    for (int i = 0; i < 2 * n; ++i)
+    {
+        const double v = stage.process (0.3 * std::sin (2.0 * ofxtest::kTestPi * hz * i / fs()), ms * 0.001 * fs());
+        if (i >= n)
+            out[(size_t) (i - n)] = (float) v;
+    }
+    return out;
+}
+
+/** What is neither the tone nor one of its harmonics, relative to the input, in dB. */
+double dirt (double ms, double hz)
+{
+    const auto out = bucket (ms, hz);
+    const int n = (int) out.size();
+    double total = rms (out, 0, n);
+    total *= total;
+    for (int h = 1; h * hz < 0.5 * fs(); ++h)
+    {
+        const double a = component (out, h * hz, 0, n);
+        total -= 0.5 * a * a;
+    }
+    return 10.0 * std::log10 (std::max (1.0e-12, total / (0.5 * 0.3 * 0.3)));
+}
+} // namespace
+
+OFX_TEST (bucket_brigade_is_clean_and_darker_up_to_half_a_second)
+{
+    auto level = [] (double ms, double hz)
+    { return 20.0 * std::log10 (component (bucket (ms, hz), hz, 0, ofxtest::samples (2.0)) / 0.3); };
+    for (double ms : { 200.0, 350.0, 800.0, 1500.0, 3000.0 })
+    {
+        // -42 dB (-37 at 350 ms) at 48 and 96 kHz; at 44.1 kHz the fast clock of short times folds a little more
+        const double low = dirt (ms, 1500.0), high = dirt (ms, 3000.0),
+                     limit = fs() < 45000.0 && ms == 200.0 ? -36.0 : ms == 350.0 ? -37.0 : -42.0;
+        std::printf ("    BBD dirt, %4.0f ms: 1.5 kHz %.1f dB, 3 kHz %.1f dB\n", ms, low, high);
+        OFX_CHECK (low < limit && high < limit);
+    }
+    for (double ms : { 100.0, 200.0, 350.0, 500.0, 800.0, 1500.0, 3000.0 })
+        OFX_CHECK (level (ms, 1500.0) > -2.0);
+    OFX_CHECK (level (500.0, 3000.0) < level (200.0, 3000.0) - 3.0);
+    for (double ms : { 1500.0, 3000.0 })
+        OFX_CHECK (level (ms, 3000.0) > level (600.0, 3000.0) - 0.2);
+    ofx::dsp::BbdStage quiet;
+    quiet.prepare (fs());
+    for (int i = 0; i < 4000; ++i)
+        OFX_CHECK (quiet.process (0.0, 0.35 * fs()) == 0.0);
+}
+
+/** Single + Analog BBD in the pedal is as loud as in the delay plugin, which applies the shared stage alone. */
+OFX_TEST (delay_bucket_brigade_matches_the_delay_plugin)
+{
+    for (double hz : { 440.0, 1500.0, 3000.0 })
+    {
+        auto k = echo (0, 3);
+        setValue (k, Delay, 0, 350.0f);
+        k[2] = 0.0f;
+        k[3] = 0.5f;
+        Signal in ((size_t) ofxtest::samples (3.0));
+        for (size_t i = 0; i < in.size(); ++i)
+            in[i] = (float) (0.3 * std::sin (2.0 * ofxtest::kTestPi * hz * (double) i / fs()));
+        const auto out = run (Delay, k, in);
+        const int n = ofxtest::samples (2.0);
+        const double db = 20.0 * std::log10 (rms (out.l, (int) out.l.size() - n, n) / rms (bucket (350.0, hz), 0, n));
+        std::printf ("    BBD at %.0f Hz: pedal %+.2f dB against the delay plugin\n", hz, db);
+        OFX_CHECK (std::abs (db) < 1.5);
     }
 }

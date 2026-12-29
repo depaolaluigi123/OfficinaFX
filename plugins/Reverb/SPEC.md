@@ -2,7 +2,7 @@
 
 # Officina Reverb - specification
 
-Algorithmic reverb (stereo, host bypass, `mono` switch). Ten algorithms: Room, Hall, Chamber, Plate (four voicings: bright short, neutral, warm, dark long), Ambience, Church, Spring-like, Reverse, Gated, Non-linear.
+Algorithmic reverb (stereo, host bypass, `mono` switch). Twelve algorithms: Room, Hall, Chamber, Plate (four voicings: bright short, neutral, warm, dark long), Ambience, Church, Spring-like, Reverse, Gated, Non-linear, Bloom (the onset swells through a rising sparse filter ahead of the tail), Vintage Digital (band limit, low sample rate and coarse converters around the tail, stronger modulation).
 
 ## Engine
 - Tail: 16-line feedback delay network with Hadamard mixing, Hermite-interpolated modulated delays, in-loop allpass diffusion, three-band decay (low / mid / high ratios and crossover frequencies) derived from the RT60, input diffusers, tail density and diffusion controls.

@@ -5,6 +5,7 @@
 #include <ofx/dsp/Diffuser.h>
 #include <ofx/dsp/Fdn.h>
 #include <ofx/dsp/Math.h>
+#include <ofx/dsp/ReverbBlocks.h>
 #include <ofx/dsp/SmoothedParam.h>
 
 #include <algorithm>
@@ -28,11 +29,22 @@ struct TypeSettings
 };
 
 // level: brings the wet signal of every type to about the same loudness as the dry one at full mix
-constexpr TypeSettings kTypes[4] = {
+constexpr TypeSettings kTypes[14] = {
     { 1.0, 0.0, 0.0, 0.0, 0.0, 120.0, 4500.0, 0.0, 0.45 },  // Spring (its own network)
     { 0.45, 0.6, 0.6, 0.4, 4.0, 140.0, 7000.0, 0.6, 1.50 }, // Room
     { 0.8, 1.6, 1.8, 1.5, 0.0, 180.0, 12000.0, 0.72, 1.07 }, // Plate
-    { 1.5, 3.2, 3.0, 1.8, 30.0, 100.0, 6500.0, 0.65, 1.15 }  // Hall
+    { 1.5, 3.2, 3.0, 1.8, 30.0, 100.0, 6500.0, 0.65, 1.15 }, // Hall
+    { 1.5, 3.2, 3.0, 1.8, 0.0, 100.0, 8000.0, 0.72, 1.15 },  // Bloom
+    { 1.0, 2.0, 2.2, 1.6, 0.0, 120.0, 9500.0, 0.55, 1.10 },  // Vintage
+    // the plate voicings of the reverb plugin, scaled from Plate
+    { 0.8, 1.02, 1.44, 1.62, 0.0, 180.0, 16800.0, 0.72, 1.07 }, // Plate bright: short
+    { 0.8, 2.11, 2.16, 1.26, 0.0, 180.0, 10200.0, 0.72, 1.07 }, // Plate warm
+    { 0.8, 3.00, 2.70, 1.01, 0.0, 180.0, 8400.0, 0.72, 1.07 },  // Plate dark: long
+    { 0.6, 1.5, 1.5, 1.2, 8.0, 140.0, 9000.0, 0.70, 1.20 },   // Chamber
+    { 0.35, 0.4, 0.45, 0.3, 0.0, 180.0, 9000.0, 0.50, 1.60 }, // Ambience
+    { 2.0, 6.0, 5.0, 2.4, 40.0, 80.0, 6000.0, 0.50, 1.10 },   // Church
+    { 0.5, 2.0, 2.0, 1.6, 0.0, 160.0, 9000.0, 0.70, 1.30 },   // Gated (the window sets the decay)
+    { 0.5, 2.0, 2.0, 1.6, 0.0, 160.0, 8000.0, 0.70, 1.30 }    // Non-linear (likewise)
 };
 
 /** One spring: a feedback loop made of a long chain of stretched all-pass sections (high frequencies arrive
@@ -122,6 +134,35 @@ struct GuitarReverb::Impl
     std::vector<double> preDelay[2];
     int preMask = 0, prePos = 0, preSamples = 0;
 
+    std::array<dsp::BloomFir, 2> bloom;
+    std::array<dsp::VintageConverter, 2> convIn, convOut;
+
+    // envelope of the gated and non-linear types, started by each new note
+    double window = 0.4, sinceOnset = 1.0e9, fastEnv = 0.0, slowEnv = 0.0, envelope = 0.0;
+    int lockout = 0;
+
+    bool shaped() const noexcept { return type == Type::Gated || type == Type::NonLinear; }
+
+    double shapeGain (double level) noexcept
+    {
+        fastEnv = dsp::flushTiny (std::max (level, fastEnv * std::exp (-1.0 / (0.008 * fs))));
+        slowEnv = dsp::flushTiny (slowEnv + (level - slowEnv) * (1.0 - std::exp (-1.0 / (0.15 * fs))));
+        if (lockout > 0)
+            --lockout;
+        if (fastEnv > 3.0 * slowEnv && fastEnv > 0.005 && lockout == 0)
+        {
+            sinceOnset = 0.0;
+            lockout = (int) (0.05 * fs);
+        }
+        sinceOnset += 1.0;
+        const double t = sinceOnset / fs;
+        const double goal = t >= window ? 0.0 : type == Type::Gated ? 1.0 : 1.0 - t / window;
+        // 2 ms to open, 6 ms to close: no clicks
+        const double step = 1.0 / ((goal > envelope ? 0.002 : 0.006) * fs);
+        envelope += std::clamp (goal - envelope, -step, step);
+        return envelope;
+    }
+
     double wetTarget() const noexcept
     {
         const double a = std::clamp ((double) amount / 10.0, 0.0, 1.0);
@@ -152,8 +193,23 @@ struct GuitarReverb::Impl
         else
         {
             fdn.setSize (s.size);
-            fdn.setDecay (s.rt60Low * decayScale, s.rt60Mid * decayScale, s.rt60High * decayScale);
-            fdn.setModulation (type == Type::Room ? 1.0 : 2.5, 0.4);
+            const double knob = std::clamp ((double) decay, 0.0, 1.0);
+            if (shaped())
+            {
+                // Decay sets the window; the network itself rings much longer than that
+                window = type == Type::Gated ? 0.08 * std::pow (25.0, knob) : 0.1 * std::pow (30.0, knob);
+                const double rt = std::max (1.2, (type == Type::Gated ? 8.0 : 5.0) * window);
+                fdn.setDecay (rt, rt, 0.8 * rt);
+            }
+            else
+                fdn.setDecay (s.rt60Low * decayScale, s.rt60Mid * decayScale, s.rt60High * decayScale);
+            if (type == Type::Bloom)
+                for (auto& b : bloom)
+                    b.setWindow (dsp::BloomFir::window (s.rt60Mid * decayScale));
+            if (type == Type::Vintage)
+                fdn.setModulation (5.5, 0.9);
+            else
+                fdn.setModulation (type == Type::Room ? 1.0 : 2.5, 0.4);
             for (auto& d : diffusers)
                 d.setGain (s.diffusion);
         }
@@ -173,8 +229,14 @@ struct GuitarReverb::Impl
             lowPass[(size_t) ch].reset();
             outLowPass[(size_t) ch].reset();
             std::fill (preDelay[ch].begin(), preDelay[ch].end(), 0.0);
+            bloom[(size_t) ch].reset();
+            convIn[(size_t) ch].reset();
+            convOut[(size_t) ch].reset();
         }
         prePos = 0;
+        sinceOnset = 1.0e9;
+        fastEnv = slowEnv = envelope = 0.0;
+        lockout = 0;
     }
 
     void process (float* left, float* right, int n) noexcept
@@ -236,7 +298,25 @@ struct GuitarReverb::Impl
                     out[1] = b + 0.7 * c;
                 }
                 else
+                {
+                    const double level = 0.5 * (std::abs (in[0]) + std::abs (in[1]));
+                    if (type == Type::Bloom)
+                        for (size_t ch = 0; ch < 2; ++ch)
+                            in[ch] = bloom[ch].process (in[ch]);
+                    else if (type == Type::Vintage)
+                        for (size_t ch = 0; ch < 2; ++ch)
+                            in[ch] = convIn[ch].process (in[ch]);
                     fdn.process (diffusers[0].process (in[0]), diffusers[1].process (in[1]), out[0], out[1]);
+                    if (type == Type::Vintage)
+                        for (size_t ch = 0; ch < 2; ++ch)
+                            out[ch] = convOut[ch].process (out[ch]);
+                    else if (shaped())
+                    {
+                        const double gate = shapeGain (level);
+                        out[0] *= gate;
+                        out[1] *= gate;
+                    }
+                }
 
                 const double g = s.level * wet.next() * fade.next();
                 double y[2];
@@ -286,6 +366,12 @@ void GuitarReverb::prepare (double sampleRate, int)
     }
     for (int i = 0; i < kSprings; ++i)
         r.springs[(size_t) i].prepare (sampleRate, i);
+    for (size_t ch = 0; ch < 2; ++ch)
+    {
+        r.bloom[ch].prepare (sampleRate, ch == 0 ? 0x1f2e3d4cu : 0x7a6b5c4du);
+        r.convIn[ch].prepare (sampleRate);
+        r.convOut[ch].prepare (sampleRate);
+    }
     int size = 16;
     while (size < (int) (0.05 * sampleRate))
         size <<= 1;

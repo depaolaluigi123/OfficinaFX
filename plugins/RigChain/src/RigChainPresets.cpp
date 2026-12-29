@@ -37,8 +37,8 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
 
     add (ambient, 0, Compressor, { { 0, 0.55f } });
     add (ambient, kPlaces, Chorus, { { 1, 0.4f }, { 3, 0.4f } });
-    add (ambient, kPlaces + 1, Delay, { { 2, 0.45f }, { 4, 0.3f }, { 5, 1.0f } });
-    add (ambient, kPlaces + 2, Reverb, { { 0, 1.0f }, { 1, 0.6f }, { 3, 0.4f } });
+    add (ambient, kPlaces + 1, Delay, { { 2, 0.45f }, { 4, 0.3f }, { 5, 0.2f } });
+    add (ambient, kPlaces + 2, Reverb, { { 0, 6.0f / 14.0f }, { 1, 0.6f }, { 3, 0.4f } });
 
     add (funk, 0, Compressor, { { 0, 0.7f }, { 1, 0.35f } });
     add (funk, 1, Wah, { { 0, 0.5f }, { 1, 0.45f }, { 2, 0.55f }, { 3, 0.6f } });

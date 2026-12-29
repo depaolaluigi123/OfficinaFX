@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Pedal.h"
+#include "TimePedals.h"
 
 #include <ofx/rig/GuitarReverb.h>
 #include <ofx/rig/KnobLaws.h>
@@ -70,29 +71,91 @@ private:
     bool fresh = true;
 };
 
+/** The reverb types of ofx_rig's GuitarReverb plus the reverse tail; switching to and from the latter is
+    cross faded. */
 class ReverbPedal : public Pedal
 {
 public:
-    void prepare (double fs, int maxBlock) override { reverb.prepare (fs, maxBlock); }
+    static constexpr int kReverseType = 14;
+
+    void prepare (double sampleRate, int maxBlock) override
+    {
+        reverb.prepare (sampleRate, maxBlock);
+        reverse.prepare (sampleRate, maxBlock);
+        step = 1.0 / (0.030 * sampleRate);
+    }
     void reset() override
     {
         reverb.reset();
+        reverse.reset();
         snap = true;
     }
-    void setKnobs (const float* k, const dsp::HostTempo&) override
+    void setKnobs (const float* k, const dsp::HostTempo& tempo) override
     {
-        reverb.setType ((rig::GuitarReverb::Type) stepIndex (pedalInfo (Reverb).knobs[0], k[0]));
-        reverb.setDecay (k[1]);
-        reverb.setTone (k[2]);
-        reverb.setMix (k[3]);
+        using Type = rig::GuitarReverb::Type;
+        static constexpr Type types[kReverseType] = { Type::Spring, Type::Room, Type::PlateBright, Type::Plate, Type::PlateWarm,
+                                                      Type::PlateDark, Type::Hall, Type::Bloom, Type::Vintage, Type::Chamber,
+                                                      Type::Ambience, Type::Church, Type::Gated, Type::NonLinear };
+        const int index = stepIndex (pedalInfo (Reverb).knobs[0], k[0]);
+        const bool backwards = index == kReverseType;
+        // the one that comes in starts from silence
+        if (! snap && backwards != wantReverse)
+        {
+            if (backwards && amount <= 0.0)
+                reverse.reset();
+            if (! backwards && amount >= 1.0)
+                reverb.reset();
+        }
+        if (! backwards)
+        {
+            reverb.setType (types[index]);
+            reverb.setDecay (k[1]);
+            reverb.setTone (k[2]);
+            reverb.setMix (k[3]);
+        }
+        const float tail[3] = { k[1], k[2], k[3] }; // Decay is its Time
+        reverse.setKnobs (tail, tempo);
         if (snap)
+        {
             reverb.reset(); // jumps to the settings
+            amount = backwards ? 1.0 : 0.0;
+        }
+        wantReverse = backwards;
         snap = false;
     }
-    void process (float* l, float* r, int n) override { reverb.process (l, r, n); }
+    void process (float* l, float* r, int n) override
+    {
+        if (! wantReverse && amount <= 0.0)
+        {
+            reverb.process (l, r, n);
+            return;
+        }
+        if (wantReverse && amount >= 1.0)
+        {
+            reverse.process (l, r, n);
+            return;
+        }
+        float otherL[64], otherR[64];
+        for (int start = 0; start < n; start += 64)
+        {
+            const int count = std::min (64, n - start);
+            std::copy (l + start, l + start + count, otherL);
+            std::copy (r + start, r + start + count, otherR);
+            reverb.process (l + start, r + start, count);
+            reverse.process (otherL, otherR, count);
+            for (int i = 0; i < count; ++i)
+            {
+                amount = wantReverse ? std::min (1.0, amount + step) : std::max (0.0, amount - step);
+                l[start + i] += (float) (amount * (otherL[i] - l[start + i]));
+                r[start + i] += (float) (amount * (otherR[i] - r[start + i]));
+            }
+        }
+    }
 
 private:
     rig::GuitarReverb reverb;
-    bool snap = true;
+    ReverseVerbPedal reverse;
+    double amount = 0.0, step = 0.001;
+    bool wantReverse = false, snap = true;
 };
 } // namespace ofx::rigchain

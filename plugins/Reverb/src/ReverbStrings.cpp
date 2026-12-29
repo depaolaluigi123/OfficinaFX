@@ -88,6 +88,8 @@ namespace
         { "choice.Reverse", "Reverse", "Inverso" },
         { "choice.Gated", "Gated", "Gated" },
         { "choice.Non-linear", "Non-linear", "Non lineare" },
+        { "choice.Bloom", "Bloom", "Fioritura" },
+        { "choice.Vintage Digital", "Vintage Digital", "Digitale vintage" },
         { "choice.Plate A", "Plate A", "Piastra A" },
         { "choice.Plate B", "Plate B", "Piastra B" },
         { "choice.Plate C", "Plate C", "Piastra C" },

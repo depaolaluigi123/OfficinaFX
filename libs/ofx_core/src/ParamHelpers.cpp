@@ -52,7 +52,7 @@ juce::String formatMilliseconds (float ms)
     if (ms >= 1000.0f)
         return juce::String (ms / 1000.0f, 2) + " s";
     if (ms >= 100.0f)
-        return juce::String (ms, 0) + " ms";
+        return juce::String (juce::roundToInt (ms)) + " ms"; // 0 decimals would print them all
     if (ms >= 10.0f)
         return juce::String (ms, 1) + " ms";
     return juce::String (ms, 2) + " ms";

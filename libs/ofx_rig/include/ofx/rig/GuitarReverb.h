@@ -12,7 +12,12 @@ namespace ofx::rig
 class GuitarReverb
 {
 public:
-    enum class Type { Spring = 0, Room, Plate, Hall };
+    /** The first four are the types of typeNames(); the others are offered by pedals that list them. */
+    enum class Type
+    {
+        Spring = 0, Room, Plate, Hall,
+        Bloom, Vintage, PlateBright, PlateWarm, PlateDark, Chamber, Ambience, Church, Gated, NonLinear
+    };
 
     /** "Spring", "Room", "Plate", "Hall": choice items in the order of Type. */
     static juce::StringArray typeNames();

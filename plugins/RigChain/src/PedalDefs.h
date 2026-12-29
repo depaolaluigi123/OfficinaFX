@@ -7,7 +7,7 @@ namespace ofx::rigchain
 {
 inline constexpr int kMaxKnobs = 26;
 
-/** Values of the `<slot>.type` parameter. The order is part of saved sessions: append only. */
+/** Values of the `<slot>.type` parameter. The order is part of saved sessions. */
 enum PedalType
 {
     Empty = 0, Tuner, NoiseGate, Compressor, Boost, Overdrive, Distortion, Fuzz, Wah, Octaver,
@@ -17,8 +17,9 @@ enum PedalType
     EnvFilter, Formant, StepFilter, GraphicEq, ParametricEq, AcousticSim,
     PitchShift, Harmonizer, Resonator, GuitarSynth,
     Rotary, RingMod, Doubler, AutoPan, Ensemble, Slicer, Widener,
-    ReverseDelay, MultiDelay, GrainDelay, Shimmer, ReverseVerb, Stutter,
+    MultiDelay, GrainDelay, Shimmer, Stutter,
     ClearDrive, RawDrive, RawDist, SustainFuzz, GuitarEq, BassEq, TransistorFuzz, TubeDrive,
+    MultibandDelay,
     kNumPedalTypes
 };
 
@@ -45,7 +46,9 @@ struct PedalInfo
 
 /** Places of a section taken by a pedal of this type (an empty place takes one). */
 inline bool isSliderEq (int type) noexcept { return type == GuitarEq || type == BassEq; }
-inline int pedalWidth (int type) noexcept { return type == GuitarSynth || type == Rotary || isSliderEq (type) ? 2 : 1; }
+inline int pedalWidth (int type) noexcept { return type == GuitarSynth || type == Rotary || type == Delay || type == MultibandDelay || isSliderEq (type) ? 2 : 1; }
+/** A knob with the two positions Off and On: a lit button on the pedal. */
+inline bool isSwitch (const KnobDef& d) noexcept { return juce::StringRef (d.steps) == juce::StringRef ("Off|On"); }
 
 // ---- the two equalisers with sliders: k1..k10 band gains, k11..k20 band frequencies, then these
 namespace eq
@@ -80,4 +83,7 @@ float knobValue (const KnobDef&, float k01) noexcept;
 /** Position 0..1 that gives `value` (inverse of knobValue). */
 float knobPosition (const KnobDef&, float value) noexcept;
 juce::String knobText (const KnobDef&, float k01);
+/** Position for a typed value: a number in the unit of the knob (also "1.5 s", "2k", "3,5"), "Auto", or the
+    name of a step (`names`: as shown, in the language of the user). False: the text means nothing. */
+bool parseKnob (const KnobDef&, const juce::String& typed, const juce::StringArray& names, float& k01);
 } // namespace ofx::rigchain

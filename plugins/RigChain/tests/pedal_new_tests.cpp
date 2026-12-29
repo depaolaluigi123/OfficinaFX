@@ -597,33 +597,6 @@ OFX_TEST (widener_keeps_the_mono_sum)
 }
 
 // ---------------------------------------------------------------- time
-OFX_TEST (reverse_delay_plays_backwards)
-{
-    // a burst with a falling envelope comes back with a rising one
-    Signal in ((size_t) samples (2.0), 0.0f);
-    const auto t = tone (0.4, 500.0, -6.0);
-    for (size_t i = 0; i < t.size(); ++i)
-        in[i] = t[i] * (float) (1.0 - (double) i / (double) t.size());
-    const auto out = run (ReverseDelay, with (ReverseDelay, { { 0, 1000.0f }, { 2, 0.0f }, { 3, 10.0f }, { 4, 100.0f } }), in);
-    double best = 0.0, at = 0.0;
-    int rising = 0, total = 0;
-    double last = 0.0;
-    for (double s = 0.0; s < 1.9; s += 0.02)
-        if (const double v = rms (out, s, s + 0.02); v > best)
-        {
-            best = v;
-            at = s;
-        }
-    for (double s = at - 0.1; s < at; s += 0.02, ++total)
-    {
-        const double v = rms (out, s, s + 0.02);
-        rising += v >= last ? 1 : 0;
-        last = v;
-    }
-    std::printf ("    reverse delay: loudest at %.2f s, rising in %d of %d steps before it\n", at, rising, total);
-    OFX_CHECK (best > 0.05 && at > 0.4 && rising >= total - 1);
-}
-
 OFX_TEST (multi_delay_taps)
 {
     Signal in ((size_t) samples (1.5), 0.0f);
@@ -658,16 +631,6 @@ OFX_TEST (shimmer_adds_the_octave_and_stays_bounded)
     const auto hot = run (Shimmer, with (Shimmer, { { 0, 10.0f }, { 1, 100.0f }, { 3, 10.0f }, { 4, 100.0f } }), noise (12.0, -12.0));
     std::printf ("    shimmer: tail %.1f dB at 880 Hz, %.1f without; full settings peak %.2f\n", a, b, peak (hot, 8.0, 12.0));
     OFX_CHECK (a > b + 15.0 && peak (hot, 0.0, 12.0) < 8.0);
-}
-
-OFX_TEST (reverse_reverb_rises_then_stops)
-{
-    Signal in ((size_t) samples (1.5), 0.0f);
-    in[0] = 1.0f;
-    const auto out = run (ReverseVerb, with (ReverseVerb, { { 0, 800.0f }, { 2, 100.0f } }), in);
-    const double early = rms (out, 0.0, 0.2), late = rms (out, 0.6, 0.8), after = rms (out, 0.85, 1.4);
-    std::printf ("    reverse reverb: %.5f early, %.5f late, %.7f after\n", early, late, after);
-    OFX_CHECK (late > 3.0 * early && after < 0.02 * late);
 }
 
 OFX_TEST (stutter_repeats_the_slice)

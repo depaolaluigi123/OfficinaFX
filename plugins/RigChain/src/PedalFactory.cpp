@@ -42,6 +42,7 @@ std::unique_ptr<Pedal> createPedal (int type)
         case Vibrato: return std::make_unique<VibratoPedal>();
         case Tremolo: return std::make_unique<TremoloPedal>();
         case Delay: return std::make_unique<DelayPedal>();
+        case MultibandDelay: return std::make_unique<MultibandDelayPedal>();
         case Reverb: return std::make_unique<ReverbPedal>();
         case Limiter: return std::make_unique<LimiterPedal>();
         case MultiComp: return std::make_unique<MultiCompPedal>();
@@ -74,11 +75,9 @@ std::unique_ptr<Pedal> createPedal (int type)
         case Ensemble: return std::make_unique<EnsemblePedal>();
         case Slicer: return std::make_unique<SlicerPedal>();
         case Widener: return std::make_unique<WidenerPedal>();
-        case ReverseDelay: return std::make_unique<ReverseDelayPedal>();
         case MultiDelay: return std::make_unique<MultiDelayPedal>();
         case GrainDelay: return std::make_unique<GrainDelayPedal>();
         case Shimmer: return std::make_unique<ShimmerPedal>();
-        case ReverseVerb: return std::make_unique<ReverseVerbPedal>();
         case Stutter: return std::make_unique<StutterPedal>();
         case ClearDrive: return std::make_unique<ClearDrivePedal>();
         case RawDrive: return std::make_unique<RawDrivePedal>();

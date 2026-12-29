@@ -38,6 +38,7 @@ constexpr KnobDef untouchedLast (KnobDef d)
 constexpr KnobDef db (const char* label, float range) { return lin (label, -range, range, 0.0f, "dB"); }
 constexpr const char* kNotes = "C|C#|D|D#|E|F|F#|G|G#|A|A#|B";
 constexpr const char* kTremoloSync = "Off|1/2|1/4|1/8|1/8T|1/16";
+constexpr const char* kCharacters = "Digital|Analog Drive|Tape Tone|Analog BBD|LoFi";
 constexpr const char* kDelaySync = "Off|1/2|1/4|1/4D|1/8|1/8D|1/8T|1/16";
 /** The subdivisions of the Delay: the list of the delay plugin (straight, dotted, triplet of each value). */
 constexpr const char* kDivisions = "1/64|1/64 dotted|1/64 triplet|1/32|1/32 dotted|1/32 triplet|1/16|1/16 dotted|1/16 triplet|1/8|1/8 dotted|1/8 triplet|1/4|1/4 dotted|1/4 triplet|1/2|1/2 dotted|1/2 triplet|1/1|1/1 dotted|1/1 triplet|2 bars|2 bars dotted|2 bars triplet|4 bars|4 bars dotted|4 bars triplet|8 bars|8 bars dotted|8 bars triplet";
@@ -85,10 +86,20 @@ const PedalInfo kTable[kNumPedalTypes] = {
     { "Vibrato", Category::Modulation, 3, { logk ("Rate", 0.5f, 10.0f, 0.6f, "Hz"), pct ("Depth", 0.4f), steps ("Shape", "Sine|Triangle", 2, 0) } },
     { "Tremolo", Category::Modulation, 5, { logk ("Rate", 0.5f, 15.0f, 0.65f, "Hz"), pct ("Depth", 0.6f), steps ("Shape", "Sine|Triangle|Square", 3, 0),
                                             steps ("Sync", "Off|1/2|1/4|1/8|1/8T|1/16", 6, 0), pct ("Stereo", 0.0f) } },
-    { "Delay", Category::Time, 7, { logk ("Time", 20.0f, 2000.0f, 0.65f, "ms"), steps ("Sync", "Tap|Host", 2, 0),
-                                    pct ("Feedback", 0.35f), ten ("Tone"), pct ("Mix", 0.35f),
-                                    steps ("Mode", "Digital|Analog|Tape|Ping-pong", 4, 0), steps ("Division", kDivisions, 30, 12) } },
-    { "Reverb", Category::Time, 4, { steps ("Type", "Spring|Room|Plate|Hall", 4, 0), ten ("Decay"), ten ("Tone"), pct ("Mix", 0.3f) } },
+    { "Delay", Category::Time, 22, { logk ("Time", 20.0f, 2000.0f, 0.65f, "ms"), steps ("Sync", "Tap|Host", 2, 0),
+                                     pct ("Feedback", 0.35f), ten ("Tone"), pct ("Mix", 0.35f),
+                                     steps ("Mode", "Single|Ping-pong|Tape Echo|Drum Echo|Diffuse|Oil Can", 6, 0),
+                                     steps ("Division", kDivisions, 30, 12),
+                                     steps ("Character", kCharacters, 5, 0), steps ("Reverse", "Off|On", 2, 0),
+                                     steps ("Modulation", "Off|On", 2, 0), logk ("Mod Rate", 0.05f, 10.0f, 0.4346f, "Hz"),
+                                     lin ("Mod Depth", 0.0f, 10.0f, 2.0f, "ms"),
+                                     steps ("Record Head", "Short|Long", 2, 0),
+                                     pct ("Volume 1", 1.0f), pct ("Volume 2", 0.8f), pct ("Volume 3", 0.65f), pct ("Volume 4", 0.5f),
+                                     lin ("Pan 1", -100.0f, 100.0f, -50.0f, "%"), lin ("Pan 2", -100.0f, 100.0f, 50.0f, "%"),
+                                     lin ("Pan 3", -100.0f, 100.0f, -50.0f, "%"), lin ("Pan 4", -100.0f, 100.0f, 50.0f, "%"),
+                                     steps ("Mono", "Off|On", 2, 0) } },
+    { "Reverb", Category::Time, 4, { steps ("Type", "Spring|Room|Plate Bright|Plate Neutral|Plate Warm|Plate Dark|Hall|Bloom|Vintage Digital|Chamber|Ambience|Church|Gated|Non-linear|Reverse", 15, 0),
+                                     ten ("Decay"), ten ("Tone"), pct ("Mix", 0.3f) } },
     { "NAM Pedal", Category::Nam, 5, { ten ("Gain"), tenDb ("Bass"), tenDb ("Mid"), tenDb ("Treble"), tenDb ("Level") } },
     // Dynamics
     { "Limiter", Category::Dynamics, 3, { lin ("Threshold", -40.0f, 0.0f, -12.0f, "dB"), logk ("Release", 20.0f, 1000.0f, 0.4f, "ms"), db ("Output", 12.0f) } },
@@ -153,14 +164,11 @@ const PedalInfo kTable[kNumPedalTypes] = {
                                            pct ("Length", 0.6f), ten ("Smooth", 0.3f) } },
     { "Stereo Widener", Category::Modulation, 3, { pct ("Width"), pct ("Spread", 0.3f), logk ("Low Cut", 50.0f, 1000.0f, 0.5f, "Hz") } },
     // Time
-    { "Reverse Delay", Category::Time, 5, { logk ("Time", 50.0f, 2000.0f, 0.6f, "ms"), steps ("Sync", kDelaySync, 8, 0), pct ("Feedback", 0.25f),
-                                            ten ("Tone", 0.6f), pct ("Mix", 0.4f) } },
-    { "Multi Delay", Category::Time, 6, { logk ("Time", 50.0f, 2000.0f, 0.6f, "ms"), steps ("Sync", kDelaySync, 8, 0), steps ("Taps", "2|3|4|6", 4, 2),
-                                          steps ("Pattern", "Even|Dotted|Rising", 3, 0), pct ("Feedback", 0.3f), pct ("Mix", 0.35f) } },
+    { "Multi Delay", Category::Time, 8, { logk ("Time", 50.0f, 2000.0f, 0.6f, "ms"), steps ("Sync", kDelaySync, 8, 0), steps ("Taps", "2|3|4|6", 4, 2),
+                                          steps ("Pattern", "Even|Dotted|Rising", 3, 0), pct ("Feedback", 0.3f), pct ("Mix", 0.35f), steps ("Character", kCharacters, 5, 0), steps ("Ping-pong", "Off|On", 2, 0) } },
     { "Pitch Delay", Category::Time, 6, { logk ("Time", 50.0f, 2000.0f, 0.55f, "ms"), steps ("Sync", kDelaySync, 8, 0), lin ("Semitones", -12.0f, 12.0f, 12.0f, "st"),
                                           pct ("Feedback", 0.35f), ten ("Tone", 0.6f), pct ("Mix", 0.35f) } },
     { "Shimmer", Category::Time, 5, { ten ("Decay"), pct ("Shimmer", 0.4f), steps ("Pitch", "+5th|+Oct|+2 Oct", 3, 1), ten ("Tone"), pct ("Mix", 0.3f) } },
-    { "Reverse Reverb", Category::Time, 3, { logk ("Time", 100.0f, 1500.0f, 0.6f, "ms"), ten ("Tone", 0.6f), pct ("Mix", 0.4f) } },
     { "Stutter", Category::Time, 5, { steps ("Length", kStepRates, 5, 1), steps ("Every", "1 bar|1/2|1/4", 3, 1), pct ("Decay", 0.2f),
                                       steps ("Direction", "Forward|Reverse", 2, 0), pct ("Mix", 1.0f) } },
     // Drive, added later
@@ -177,6 +185,12 @@ const PedalInfo kTable[kNumPedalTypes] = {
                                                steps ("Type", "AC128 (Germanium)|NKT275 (Germanium)|OC75 (Germanium)|BC108 (Silicon)|BC109 (Silicon)|2N3904 (Silicon)", 6, 0) } },
     { "Tube Overdrive", Category::Drive, 6, { ten ("Drive"), db ("Bass", 12.0f), db ("Treble", 12.0f), ten ("Bias"), ten ("Level"),
                                               steps ("Tube", "12AX7|12AT7|12AY7|12AU7|5751|6SN7", 6, 0) } },
+    { "Multiband Delay", Category::Time, 15, { logk ("Time", 20.0f, 2000.0f, 0.6366f, "ms"), pct ("Feedback", 0.3f), lin ("Level", -24.0f, 12.0f, 0.0f, "dB"),
+                                               logk ("Time", 20.0f, 2000.0f, 0.5485f, "ms"), pct ("Feedback", 0.3f), lin ("Level", -24.0f, 12.0f, 0.0f, "dB"),
+                                               logk ("Time", 20.0f, 2000.0f, 0.3979f, "ms"), pct ("Feedback", 0.3f), lin ("Level", -24.0f, 12.0f, 0.0f, "dB"),
+                                               pct ("Mix", 0.35f), steps ("Sync", kDelaySync, 8, 0), steps ("Sync", kDelaySync, 8, 0),
+                                               steps ("Sync", kDelaySync, 8, 0), steps ("Character", kCharacters, 5, 0),
+                                               steps ("Ping-pong", "Off|On", 2, 0) } },
 };
 
 /** AutoHz: the lowest positions are "Auto". */
@@ -240,6 +254,39 @@ juce::String knobText (const KnobDef& d, float k01)
     return unit.isEmpty() ? text : unit == "%" ? text + unit : text + " " + unit;
 }
 
+bool parseKnob (const KnobDef& d, const juce::String& typed, const juce::StringArray& names, float& k01)
+{
+    const auto t = typed.trim().toLowerCase();
+    if (d.law == Law::Steps)
+    {
+        for (const auto& list : { names, stepNames (d) })
+            for (int i = 0; i < list.size(); ++i)
+                if (t == list[i].toLowerCase())
+                {
+                    k01 = (float) i / d.max;
+                    return true;
+                }
+        return false;
+    }
+    if (d.law == Law::AutoHz && t == "auto")
+    {
+        k01 = 0.0f;
+        return true;
+    }
+    const auto number = t.replaceCharacter (',', '.');
+    if (number.isEmpty() || ! juce::String ("+-.0123456789").containsChar (number[0]) || ! number.containsAnyOf ("0123456789"))
+        return false;
+    double v = number.getDoubleValue();
+    const auto suffix = number.trimCharactersAtStart ("+-.0123456789 ");
+    const juce::String unit (d.unit);
+    if ((unit == "ms" && suffix == "s") || (unit == "Hz" && suffix.startsWithChar ('k')))
+        v *= 1000.0;
+    if (unit == kBipolar)
+        v = 5.0 + v / 4.0; // the inverse of rig::bipolarDb()
+    k01 = knobPosition (d, juce::jlimit (d.min, d.max, (float) v));
+    return true;
+}
+
 namespace eq
 {
 double defaultHz (bool bass, int count, int band) noexcept
@@ -265,7 +312,8 @@ double defaultHz (bool bass, int count, int band) noexcept
         { 30, 50, 120, 250, 400, 500, 800, 2000, 4500, 10000 },
     };
     const int n = std::clamp (count, kMinBands, kBands);
-    return (bass ? low : guitar)[n - kMinBands][std::clamp (band, 0, n - 1)];
+    const int row = n - kMinBands, column = std::clamp (band, 0, n - 1);
+    return bass ? low[row][column] : guitar[row][column];
 }
 
 double bandQ (const double* hz, int count, int band) noexcept

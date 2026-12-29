@@ -397,6 +397,7 @@ OFX_TEST (cpu_full_chain)
     Rig rig (false, 128);
     const int types[2 * kDefaultPlaces] = { Tuner, NoiseGate, Compressor, Boost, Overdrive, Distortion, Fuzz, Wah,
                                     Octaver, Equalizer, Chorus, Flanger, Phaser, Delay, Reverb, NamPedal };
+    rig.proc.setPlaces (1, kDefaultPlaces + 1); // the delay takes two
     for (int i = 0; i < 2 * kDefaultPlaces; ++i)
         insert (rig, i < kDefaultPlaces ? i : kPlaces + i - kDefaultPlaces, types[i]);
     rig.proc.setPedalFile (kPlaces + 7, temp.model ("n.nam", 1.0f));
@@ -442,6 +443,8 @@ OFX_TEST (editor_tap_drop_and_pictures)
         picture ("rigchain_empty.png", dynamic_cast<RigChainEditor&> (*base));
     }
 
+    rig.proc.setPlaces (0, kDefaultPlaces + 1); // the delay takes two
+    rig.proc.setPlaces (1, kDefaultPlaces + 1);
     const int pre[] = { Tuner, Compressor, Overdrive, Wah, NamPedal, Equalizer, Delay };
     const int loop[] = { Chorus, Flanger, Phaser, Tremolo, Delay, Reverb, Vibe, Octaver };
     for (int i = 0; i < 7; ++i)
@@ -480,7 +483,7 @@ OFX_TEST (editor_tap_drop_and_pictures)
 
     // the added pedals with the most knobs and the longest names
     const int added[2][8] = { { HighGain, Preamp, EnvFilter, StepFilter, GraphicEq, ParametricEq, GuitarSynth, MultiDelay },
-                              { GrainDelay, Harmonizer, NoiseReducer, MultiComp, ReverseDelay, ReverseVerb, BassDrive, Doubler } };
+                              { GrainDelay, Harmonizer, NoiseReducer, MultiComp, Shimmer, Stutter, BassDrive, Doubler } };
     for (int i = 0; i < 8; ++i)
     {
         insert (rig, i, added[0][i]);
@@ -593,8 +596,8 @@ OFX_TEST (editor_menus_stay_inside_the_window)
     save ("rows_delay_synth.png");
     editor.reveal (kPlaces + 15);
     save ("rows_scrolled.png");
-    editor.choosePlaces (1, 8);
-    OFX_CHECK (rig.proc.getPlaces (1) == 8); // 8 pedals fit
+    editor.choosePlaces (1, 9);
+    OFX_CHECK (rig.proc.getPlaces (1) == 9); // the pedals fit
     rig.proc.setPlaces (0, 16);
     for (int i = 0; i < 12; ++i)
         insert (rig, i, Boost);
@@ -623,6 +626,69 @@ std::map<juce::String, juce::Rectangle<int>> shownKnobs (PedalBox& box)
     return found;
 }
 } // namespace
+
+/** A right click on a knob, or on its texts, opens a field for typing its value. */
+OFX_TEST (right_click_types_the_value_of_a_knob)
+{
+    Rig rig;
+    OFX_CHECK (rig.proc.insertPedal (0, Delay) && rig.proc.insertPedal (1, MultibandDelay) && rig.proc.insertPedal (2, Wah));
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    editor.setVisible (true);
+    editor.setSize (1120, 720);
+    editor.refresh();
+    int opened = 0;
+    for (int place : { 0, 1, 2 })
+    {
+        auto& box = editor.getBox (place);
+        for (auto* child : juce::Array<juce::Component*> (box.getChildren()))
+        {
+            auto* knob = dynamic_cast<PedalKnob*> (child);
+            if (knob == nullptr || ! knob->isVisible())
+                continue;
+            for (juce::Component* target : { (juce::Component*) knob->getChildComponent (0), (juce::Component*) knob })
+            {
+                const auto at = target->getLocalBounds().getCentre().toFloat();
+                const auto now = juce::Time::getCurrentTime();
+                const auto shown = knob->getValueText();
+                const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), at,
+                                          juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier), 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                          target, target, now, at, now, 1, false);
+                target->mouseDown (e);
+                auto* field = knob->getEntry().getEditor();
+                OFX_CHECK (knob->getEntry().isOpen() && field != nullptr);
+                if (field == nullptr)
+                    return;
+                OFX_CHECK (field->getText() == shown && field->getWidth() >= 56 && box.getLocalBounds().contains (field->getBounds()));
+                const auto dir = juce::SystemStats::getEnvironmentVariable ("OFX_SNAPSHOT_DIR", {});
+                if (dir.isNotEmpty() && place == 1 && opened == 14)
+                {
+                    const auto file = juce::File (dir).getChildFile ("rig_typing.png");
+                    file.deleteFile();
+                    juce::FileOutputStream stream (file);
+                    juce::PNGImageFormat().writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds(), true, 2.0f), stream);
+                }
+                target->mouseUp (e);
+                OFX_CHECK (knob->getEntry().isOpen() && knob->getValueText() == shown);
+                field->onEscapeKey();
+                OFX_CHECK (! knob->getEntry().isOpen());
+                ++opened;
+            }
+        }
+    }
+    OFX_CHECK (opened > 30);
+    for (auto* child : editor.getBox (0).getChildren())
+        if (auto* knob = dynamic_cast<PedalKnob*> (child); knob != nullptr && knob->getCaption() == "Time")
+        {
+            knob->openEntry();
+            knob->getEntry().getEditor()->setText ("250", false);
+            knob->getEntry().getEditor()->onReturnKey();
+            OFX_CHECK (knob->getValueText() == "250 ms");
+            OFX_CHECK_NEAR (knobValue (pedalInfo (Delay).knobs[0], rig.proc.getPedal (0).k[0]), 250.0f, 0.1);
+            knob->applyText ("nothing");
+            OFX_CHECK (knob->getValueText() == "250 ms");
+        }
+}
 
 OFX_TEST (sustain_fuzz_version_is_a_button_and_the_knobs_leave_no_hole)
 {
@@ -754,9 +820,9 @@ void fillSections (Rig& rig)
     for (int section = 0; section < 2; ++section)
     {
         rig.proc.setPlaces (section, 16);
-        const int types[14] = { Compressor, Overdrive, Rotary, Distortion, GuitarEq, Chorus, Flanger, Phaser, Tremolo, Delay, Reverb, Wah,
-                                SustainFuzz, Boost };
-        for (int i = 0; i < 14; ++i)
+        const int types[13] = { Compressor, Overdrive, Rotary, Distortion, GuitarEq, Chorus, Flanger, Phaser, Tremolo, Delay, Reverb, Wah,
+                                SustainFuzz };
+        for (int i = 0; i < 13; ++i)
             OFX_CHECK (rig.proc.insertPedal (section * kPlaces + i, types[i]));
     }
 }
@@ -812,18 +878,18 @@ OFX_TEST (wider_window_shows_more_places)
     OFX_CHECK (view.getViewPositionX() > 0);
     size (2080, 720);
     OFX_CHECK (view.getWidth() == 1912 && view.getViewPositionX() == 0 && ! view.getHorizontalScrollBar().isVisible());
-    OFX_CHECK (boxesInView (editor) == 14 && inEditor (editor, view).getHeight() == 206); // the same scale
+    OFX_CHECK (boxesInView (editor) == 13 && inEditor (editor, view).getHeight() == 206); // the same scale
 
     size (1600, 720);
     OFX_CHECK (view.getWidth() == 1432 && inEditor (editor, view) == juce::Rectangle<int> (18, 70, 1432, 206));
-    OFX_CHECK (view.getHorizontalScrollBar().isVisible() && boxesInView (editor) == 10); // twelve places
+    OFX_CHECK (view.getHorizontalScrollBar().isVisible() && boxesInView (editor) == 9); // twelve places
     editor.reveal (13);
     OFX_CHECK (view.getViewArea().contains (editor.getBox (13).getBounds()));
     editor.reveal (0);
     OFX_CHECK (view.getViewPositionX() == 0 && view.autoScroll (view.getWidth() - 5, 100, 40, 14) && view.getViewPositionX() > 0);
 
     size (1560, 540); // three quarters: all 16
-    OFX_CHECK (view.getWidth() == 1912 && boxesInView (editor) == 14 && std::abs (inEditor (editor, view).getWidth() - 1434) <= 1);
+    OFX_CHECK (view.getWidth() == 1912 && boxesInView (editor) == 13 && std::abs (inEditor (editor, view).getWidth() - 1434) <= 1);
 
     size (1680, 1080); // the same proportions scale everything
     OFX_CHECK (view.getWidth() == 952 && inEditor (editor, view) == juce::Rectangle<int> (27, 105, 1428, 309));
@@ -907,4 +973,208 @@ OFX_TEST (wide_window_pictures)
     }
     ofx::core::Translations::get().setLanguage (ofx::Language::English, false);
     ofx::core::Translations::get().dispatchPendingMessages();
+}
+
+/** The two-place delays and the menu buttons of the time pedals; with OFX_SNAPSHOT_DIR, pictures of them. */
+OFX_TEST (editor_time_pedals)
+{
+    Rig rig;
+    rig.proc.setPlaces (0, 9);
+    insert (rig, 0, Delay);
+    insert (rig, 1, Reverb);
+    insert (rig, 2, MultibandDelay);
+    insert (rig, 3, MultiDelay);
+    settle (rig);
+    std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+    auto& editor = dynamic_cast<RigChainEditor&> (*base);
+    editor.setSize (1120, 720);
+    editor.refresh();
+    OFX_CHECK (editor.getBox (0).getWidth() == 232 && editor.getBox (1).getWidth() == 112
+               && editor.getBox (2).getWidth() == 232 && editor.getBox (3).getWidth() == 112);
+
+    // entries of the menus, by their position in the list
+    editor.getBox (0).choose (5, 2);  // Ping-pong
+    editor.getBox (0).choose (7, 4);  // Analog BBD
+    editor.getBox (1).choose (0, 14); // Non-linear
+    OFX_CHECK_NEAR (rig.get ("pre1.k6"), 0.2, 1.0e-5);
+    OFX_CHECK_NEAR (rig.get ("pre1.k8"), 0.75, 1.0e-5);
+    OFX_CHECK_NEAR (rig.get ("pre2.k1"), 13.0 / 14.0, 1.0e-5);
+    editor.getBox (1).choose (0, 4);
+    // the switches are buttons
+    auto click = [&editor] (int box, const juce::String& text)
+    {
+        for (auto* child : editor.getBox (box).getChildren())
+            if (auto* b = dynamic_cast<juce::TextButton*> (child); b != nullptr && b->isVisible() && b->getButtonText() == text)
+            {
+                b->onClick();
+                return true;
+            }
+        return false;
+    };
+    OFX_CHECK (click (0, "Reverse") && rig.get ("pre1.k9") == 1.0f);
+    OFX_CHECK (click (0, "Modulation") && rig.get ("pre1.k10") == 1.0f);
+    OFX_CHECK (click (0, "Mono") && rig.get ("pre1.k22") == 1.0f);
+    OFX_CHECK (click (2, "Ping-pong") && rig.get ("pre3.k15") == 1.0f);
+    OFX_CHECK (click (3, "Ping-pong") && rig.get ("pre4.k8") == 1.0f);
+
+    juce::MemoryBlock state;
+    rig.proc.getStateInformation (state);
+    Rig again;
+    again.proc.setStateInformation (state.getData(), (int) state.getSize());
+    OFX_CHECK (again.proc.getPedal (2).type == MultibandDelay && again.proc.getPedal (2).k[14] == 1.0f
+               && again.proc.getPedal (0).k[9] == 1.0f);
+
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("OFX_SNAPSHOT_DIR", {});
+    auto save = [&] (const juce::String& name)
+    {
+        editor.refresh();
+        const auto image = editor.createComponentSnapshot (editor.getLocalArea (&editor.getViewport (0), editor.getViewport (0).getLocalBounds()), true, 2.0f);
+        if (dir.isEmpty())
+            return;
+        const auto file = juce::File (dir).getChildFile (name);
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        if (stream.openedOk())
+            juce::PNGImageFormat().writeImageToStream (image, stream);
+    };
+    for (const bool italian : { false, true })
+    {
+        ofx::core::Translations::get().setLanguage (italian ? ofx::Language::Italian : ofx::Language::English, false);
+        ofx::core::Translations::get().dispatchPendingMessages();
+        const juce::String suffix = italian ? "_it.png" : ".png";
+        // the longest names on the buttons
+        editor.getBox (0).choose (5, 4);
+        editor.getBox (0).choose (7, 3);
+        editor.getBox (1).choose (0, 9);
+        editor.getBox (2).choose (13, 2); // the longest names of the narrow buttons
+        editor.getBox (3).choose (6, 2);
+        editor.getBox (2).choose (10, 4); // 1/4D, 1/8T
+        editor.getBox (2).choose (11, 7);
+        save ("rig_pedals" + suffix);
+        editor.getBox (0).choose (5, 1);
+        editor.getBox (0).choose (7, 4);
+        editor.getBox (1).choose (0, 3);
+        editor.getBox (2).choose (13, 3);
+        editor.getBox (3).choose (6, 3);
+        save ("rig_multiband" + suffix);
+    }
+    ofx::core::Translations::get().setLanguage (ofx::Language::English, false);
+    ofx::core::Translations::get().dispatchPendingMessages();
+}
+
+/** The factory presets put the delay on Ping-pong and the reverb on Hall. */
+OFX_TEST (factory_presets_time_pedals)
+{
+    Rig rig;
+    bool pingPong = false, hall = false;
+    for (int p = 0; p < 40; ++p)
+    {
+        rig.proc.getPresets().loadPreset (p);
+        for (int i = 0; i < 2 * kPlaces; ++i)
+        {
+            const auto d = rig.proc.getPedal (i);
+            pingPong = pingPong || (d.type == Delay && stepIndex (pedalInfo (Delay).knobs[5], d.k[5]) == 1);
+            hall = hall || (d.type == Reverb && stepIndex (pedalInfo (Reverb).knobs[0], d.k[0]) == 6);
+        }
+    }
+    OFX_CHECK (pingPong && hall);
+}
+
+// ---------------------------------------------------------------- the drum's record head and heads view
+OFX_TEST (delay_heads_view_opens_edits_and_closes)
+{
+    auto& translations = ofx::core::Translations::get();
+    for (const bool italian : { false, true })
+    {
+        translations.setLanguage (italian ? ofx::Language::Italian : ofx::Language::English, false);
+        Rig rig;
+        insert (rig, 0, Delay);
+        settle (rig);
+        std::unique_ptr<juce::AudioProcessorEditor> base (rig.proc.createEditor());
+        auto& editor = dynamic_cast<RigChainEditor&> (*base);
+        editor.refresh();
+        translations.dispatchPendingMessages();
+        auto& box = editor.getBox (0);
+        auto button = [&box] (const juce::String& text) -> juce::TextButton*
+        {
+            for (auto* child : box.getChildren())
+                if (auto* b = dynamic_cast<juce::TextButton*> (child); b != nullptr && b->isVisible() && b->getButtonText() == text)
+                    return b;
+            return nullptr;
+        };
+        const juce::String heads = italian ? "Testine" : "Heads", character = italian ? "Digitale" : "Digital",
+                           longHead = italian ? "Lunga" : "Long", shortHead = italian ? "Corta" : "Short";
+        const juce::String reverse = italian ? "Inverso" : "Reverse";
+        const auto plain = shownKnobs (box);
+        OFX_CHECK (plain.size() == 6 && button (heads) == nullptr && button (character) != nullptr);
+        OFX_CHECK (button (reverse) != nullptr && button ("Ping-pong") == nullptr);
+
+        box.choose (5, 3); // Tape Echo
+        editor.refresh();
+        OFX_CHECK (button (heads) != nullptr && button (character) != nullptr && button ("Ping-pong") == nullptr);
+        OFX_CHECK (button (reverse) != nullptr && ! button (reverse)->isEnabled());
+        if (const auto dir = juce::SystemStats::getEnvironmentVariable ("OFX_SNAPSHOT_DIR", {}); dir.isNotEmpty())
+            for (bool open : { false, true })
+            {
+                button (heads)->setToggleState (open, juce::sendNotificationSync);
+                editor.refresh();
+                const auto file = juce::File (dir).getChildFile (juce::String (open ? "rig_tape_heads" : "rig_tape") + (italian ? "_it.png" : "_en.png"));
+                file.deleteFile();
+                juce::FileOutputStream stream (file);
+                juce::PNGImageFormat().writeImageToStream (box.createComponentSnapshot (box.getLocalBounds(), true, 3.0f), stream);
+            }
+
+        box.choose (5, 4); // Drum Echo
+        editor.refresh();
+        OFX_CHECK (button (heads) != nullptr && button (character) == nullptr && button (shortHead) != nullptr);
+        OFX_CHECK (shownKnobs (box).size() == 6);
+        box.choose (DelayPedal::kRecordKnob, 2);
+        editor.refresh();
+        OFX_CHECK (button (longHead) != nullptr && rig.get ("pre1.k13") == 1.0f);
+
+        button (heads)->setToggleState (true, juce::sendNotificationSync);
+        editor.refresh();
+        const auto open = shownKnobs (box);
+        OFX_CHECK (open.size() == 12 && button (longHead) == nullptr && button (italian ? "Modulazione" : "Modulation") == nullptr);
+        for (const auto& a : open)
+        {
+            OFX_CHECK (box.getLocalBounds().contains (a.second));
+            for (const auto& b : open)
+                OFX_CHECK (a.first == b.first || ! a.second.intersects (b.second));
+        }
+        OFX_CHECK (editor.createComponentSnapshot (editor.getLocalBounds()).isValid());
+        for (auto* child : box.getChildren())
+            if (auto* knob = dynamic_cast<PedalKnob*> (child); knob != nullptr && knob->isVisible())
+            {
+                const auto caption = knob->getCaption();
+                const bool volume = caption.startsWith ("Volume "), pan = caption.startsWith ("Pan ");
+                if (! volume && ! pan)
+                    continue;
+                const int index = (volume ? DelayPedal::kVolumeKnob : DelayPedal::kPanKnob) + caption.getTrailingIntValue() - 1;
+                dynamic_cast<juce::Slider&> (*knob->getChildComponent (0)).setValue (0.25, juce::sendNotificationSync);
+                const auto id = "pre1.k" + juce::String (index + 1);
+                OFX_CHECK_NEAR (rig.get (id.toRawUTF8()), 0.25, 1.0e-5);
+                // left double click: a pan goes to the centre, a volume to its default
+                auto& dial = *knob->getChildComponent (0);
+                const auto at = dial.getLocalBounds().getCentre().toFloat();
+                const auto now = juce::Time::getCurrentTime();
+                dial.mouseDoubleClick ({ juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier),
+                                         0.5f, 0.0f, 0.0f, 0.0f, 0.0f, &dial, &dial, now, at, now, 2, false });
+                OFX_CHECK_NEAR (rig.get (id.toRawUTF8()), pan ? 0.5 : (double) pedalInfo (Delay).knobs[index].def, 1.0e-5);
+            }
+
+        button (heads)->setToggleState (false, juce::sendNotificationSync);
+        editor.refresh();
+        OFX_CHECK (shownKnobs (box).size() == 6 && button (longHead) != nullptr);
+
+        button (heads)->setToggleState (true, juce::sendNotificationSync);
+        box.choose (5, 1); // a new mode closes it
+        editor.refresh();
+        OFX_CHECK (button (heads) == nullptr && button (character) != nullptr && shownKnobs (box).size() == 6);
+        box.choose (5, 4);
+        editor.refresh();
+        OFX_CHECK (button (heads) != nullptr && ! button (heads)->getToggleState() && shownKnobs (box).size() == 6);
+    }
+    translations.setLanguage (ofx::Language::English, false);
+    translations.dispatchPendingMessages();
 }

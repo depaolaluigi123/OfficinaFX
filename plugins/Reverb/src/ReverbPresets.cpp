@@ -67,6 +67,12 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
           V { { i::algorithm, A (kHall) }, { i::erModel, E (kErLargeRoom) }, { i::decay, 3.0f }, { i::size, 65.0f },
               { i::dynMode, 1.0f }, { i::dynThr, -28.0f }, { i::dynRange, 14.0f }, { i::dynRecovery, 450.0f },
               { i::preDelay, 35.0f }, { i::wetDry, 36.0f } } },
+        { "Slow Bloom",
+          V { { i::algorithm, A (kBloom) }, { i::erModel, E (kErOff) }, { i::decay, 4.5f }, { i::size, 72.0f },
+              { i::modDepth, 40.0f }, { i::width, 130.0f }, { i::wetDry, 42.0f } } },
+        { "Early Digital Hall",
+          V { { i::algorithm, A (kVintageDigital) }, { i::erModel, E (kErHall) }, { i::decay, 2.8f }, { i::size, 60.0f },
+              { i::preDelay, 25.0f }, { i::wetDry, 32.0f } } },
     };
 }
 } // namespace ofx::reverb

@@ -34,11 +34,13 @@ DelayEditor::DelayEditor (DelayProcessor& p)
       echoPanel ("panel.echo", kAccent),
       tapPanel ("panel.multitap", kAccent),
       bandPanel ("panel.multiband", kAccent),
+      machinePanel ("panel.machine", kAccent),
       inMeter (OfxMeter::Kind::Level, 2, "m.in"),
       outMeter (OfxMeter::Kind::Level, 2, "m.out"),
       duckMeter (OfxMeter::Kind::Reduction, 1, "m.duck", sage),
       echoView (p.getState()),
       timeline (p.getState()),
+      machineView (p),
       tapButton ("t.tap")
 {
     auto& st = p.getState();
@@ -54,11 +56,13 @@ DelayEditor::DelayEditor (DelayProcessor& p)
     echoPanel.setBounds (8, 256, 984, 396);
     tapPanel.setBounds (8, 256, 984, 396);
     bandPanel.setBounds (8, 256, 984, 396);
-    for (auto* c : { &echoPanel, &tapPanel, &bandPanel })
+    machinePanel.setBounds (8, 256, 984, 396);
+    for (auto* c : { &echoPanel, &tapPanel, &bandPanel, &machinePanel })
         content.addAndMakeVisible (*c);
     pages[0].push_back (&echoPanel);
     pages[1].push_back (&tapPanel);
     pages[2].push_back (&bandPanel);
+    pages[3].push_back (&machinePanel);
 
     auto addTo = [&] (int page, std::unique_ptr<juce::Component> c, int x, int y, int w, int h)
     {
@@ -73,7 +77,11 @@ DelayEditor::DelayEditor (DelayProcessor& p)
         auto k = std::make_unique<OfxKnob> (st, id, key, kAccent);
         if (juce::String (key).containsIgnoreCase ("pan"))
             k->setDoubleClickValue (0.0); // a pan always returns to the centre on double click
+        auto* made = k.get();
         addTo (page, std::move (k), x, y, w, h);
+        if (id == ids::modRate || id == ids::modDepth || juce::String (key).startsWith ("k.mod"))
+            modKnobs.push_back (made);
+        return made;
     };
     auto toggle = [&] (int page, const juce::String& id, const char* key, int x, int y, int w = 80)
     {
@@ -81,7 +89,10 @@ DelayEditor::DelayEditor (DelayProcessor& p)
     };
     auto choice = [&] (int page, const juce::String& id, const char* key, int x, int y, int w)
     {
-        addTo (page, std::make_unique<OfxChoice> (st, id, key), x, y, w, 34);
+        auto c = std::make_unique<OfxChoice> (st, id, key);
+        auto* made = c.get();
+        addTo (page, std::move (c), x, y, w, 34);
+        return made;
     };
 
     // ---- main delay panel
@@ -101,14 +112,17 @@ DelayEditor::DelayEditor (DelayProcessor& p)
     }
 
     // ---- tone and motion
-    choice (-1, ids::character, "c.character", 354, 72, 104);
+    characterChoice = choice (-1, ids::character, "c.character", 354, 72, 104);
     toggle (-1, ids::freeze, "t.freeze", 470, 82, 78);
     toggle (-1, ids::phaseL, "t.phaseL", 552, 82, 82);
     toggle (-1, ids::phaseR, "t.phaseR", 638, 82, 82);
     const char* toneIds[] = { ids::hiPass, ids::loPass, ids::modRate, ids::modDepth };
     const char* toneKeys[] = { "k.hiPass", "k.loPass", "k.modRate", "k.modDepth" };
+    const int toneX[] = { 350, 424, 498, 606, 722 }; // the modulation names need more room
     for (int i = 0; i < 4; ++i)
-        knob (-1, toneIds[i], toneKeys[i], 360 + 90 * i, 116, 84);
+        knob (-1, toneIds[i], toneKeys[i], toneX[i], 116, toneX[i + 1] - toneX[i]);
+    toggle (-1, ids::modOn, "t.modOn", 424, 212, 122); // under the modulation pair
+    toggle (-1, ids::modMono, "t.modMono", 552, 212, 168);
 
     // ---- stereo and ducking
     knob (-1, ids::width, "k.width", 742, 72, 70);
@@ -126,6 +140,12 @@ DelayEditor::DelayEditor (DelayProcessor& p)
     content.addAndMakeVisible (echoView);
     echoView.setBounds (20, 284, 960, 358);
     pages[0].push_back (&echoView);
+
+    {
+        auto k = std::make_unique<OfxKnob> (st, ids::diffusion, "k.diffusion", kAccent);
+        diffusionKnob = k.get();
+        addTo (0, std::move (k), 894, 290, 86, 96);
+    }
 
     // ---- page 1: multi-tap
     content.addAndMakeVisible (timeline);
@@ -178,11 +198,32 @@ DelayEditor::DelayEditor (DelayProcessor& p)
         knob (2, ids::bandFeedback (b), "k.feedback", x + 76, 330, 70);
         knob (2, ids::bandGain (b), "k.gain", x + 148, 330, 70);
         knob (2, ids::bandCross (b), "k.cross", x + 220, 330, 70);
-        knob (2, ids::bandModRate (b), "k.modRate", x + 4, 428, 70);
-        knob (2, ids::bandModDepth (b), "k.modDepth", x + 76, 428, 70);
+        knob (2, ids::bandModRate (b), "k.modRate", x + 4, 428, 120);
+        knob (2, ids::bandModDepth (b), "k.modDepth", x + 128, 428, 120);
     }
     knob (2, ids::split1, "k.split1", 916, 284, 70);
     knob (2, ids::split2, "k.split2", 916, 384, 70);
+
+    // ---- page 3: tape transport / magnetic drum
+    content.addAndMakeVisible (machineView);
+    machineView.setBounds (20, 284, 960, 332);
+    pages[3].push_back (&machineView);
+    static const char* headKeys[kNumHeads] = { "t.head1", "t.head2", "t.head3", "t.head4" };
+    for (int k = 0; k < kNumHeads; ++k)
+    {
+        auto t = std::make_unique<OfxToggle> (st, ids::headOn (k + 1), headKeys[k], kAccent);
+        headToggles[(size_t) k] = t.get();
+        addTo (3, std::move (t), 220 + 150 * k, 624, 110, 20);
+    }
+    // tape and drum: one column per playback head at the right of the machine; the record head below
+    static const char* levelKeys[kNumHeads] = { "k.headVolume", "k.headVolume", "k.headVolume", "k.headVolume" };
+    for (int k = 0; k < kNumHeads; ++k)
+    {
+        const int x = 592 + 97 * k;
+        headControls.push_back (knob (-1, ids::headLevel (k + 1), levelKeys[k], x + 8, 336, 80, 86));
+        headControls.push_back (knob (-1, ids::headPan (k + 1), "k.pan", x + 8, 436, 80, 86));
+    }
+    headControls.push_back (choice (-1, ids::drumRecord, "c.record", 676, 548, 220));
 
     finishSetup();
     showPage (0);
@@ -198,7 +239,7 @@ DelayEditor::~DelayEditor()
 void DelayEditor::showPage (int page)
 {
     currentPage = page;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
         for (auto* c : pages[i])
             c->setVisible (i == page);
 }
@@ -232,12 +273,40 @@ void DelayEditor::refreshFromMeters()
     const int engine = (int) proc.getState().getRawParameterValue (ids::engine)->load();
     reverseToggle->setEnabled (engine <= kPingPong);
     reverseToggle->setAlpha (engine <= kPingPong ? 1.0f : 0.35f);
-    const int page = engine <= kPingPong ? 0 : engine == kMultiTap ? 1 : 2;
+    characterChoice->setEnabled (! isMachine (engine));
+    characterChoice->setAlpha (isMachine (engine) ? 0.35f : 1.0f);
+    const int page = isMachine (engine) ? 3 : engine <= kPingPong || engine == kDiffuse ? 0 : engine == kMultiTap ? 1 : 2;
     if (page != currentPage)
         showPage (page);
     if (page == 0)
         echoView.repaint();
     else if (page == 1)
         timeline.repaint();
+    else if (page == 3)
+        machineView.repaint();
+
+    // tape and drum have the switches over the columns at the right; the oil can in a row under the machine
+    const bool columns = hasRecordHeads (engine);
+    const int heads = headsFor (engine);
+    for (int k = 0; k < kNumHeads; ++k)
+    {
+        auto* t = headToggles[(size_t) k];
+        if (columns)
+            t->setBounds (592 + 97 * k + 2, 304, 94, 20);
+        else
+            t->setBounds (500 - 75 * heads + 150 * k + 20, 624, 110, 20);
+        t->setVisible (page == 3 && k < heads);
+    }
+    for (auto* c : headControls)
+        c->setVisible (columns);
+    machineView.setBounds (20, 284, columns ? 564 : 960, columns ? 360 : 332);
+
+    const bool modOn = proc.getState().getRawParameterValue (ids::modOn)->load() > 0.5f;
+    for (auto* c : modKnobs)
+        c->setAlpha (modOn ? 1.0f : 0.35f);
+
+    // the diffusion knob takes some room from the echo view
+    diffusionKnob->setVisible (engine == kDiffuse);
+    echoView.setBounds (20, 284, engine == kDiffuse ? 864 : 960, 358);
 }
 } // namespace ofx::delay

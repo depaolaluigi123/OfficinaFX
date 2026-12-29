@@ -73,14 +73,16 @@ docs/
 - `GainComputer`: threshold, ratio, soft knee, in dB (standard formula with a quadratic curve in the knee).
 - `Ballistics`: gain smoothing in dB with separate attack/release and optional
   program-dependent release.
+- `Diffuser`: chain of all-pass filters that spreads a sound in time (Diffuse delay); tested in
+  `libs/ofx_dsp/tests/reverb_tests.cpp`.
+- `DelayBlocks.h`: blocks shared by Delay and Rig Chain (BBD and LoFi stages, backwards reader, diffusion lengths).
+- `ReverbBlocks.h`: blocks shared by Reverb and `ofx_rig` for the Bloom and Vintage Digital algorithms.
 - Utilities: `dbToGain`, `gainToDb` (with a floor at -200 dB), constants.
 
 ## Ready but not used yet
 These shared components are complete, but no plugin uses them today. They are kept on purpose:
 a new plugin that needs one can include it instead of writing it again.
 - `ofx/dsp/OnePole.h`: one-pole low-pass, as a smoother (`setTimeMs`) or as a filter (`setCutoff`).
-- `ofx/dsp/Diffuser.h`: chain of all-pass filters that spreads a sound in time (reverb diffusion); tested in
-  `libs/ofx_dsp/tests/reverb_tests.cpp`.
 - `ofx/gui/GainReductionMeter.h`: bar showing how many dB a compressor removes; tested in
   `libs/ofx_gui/tests/gui_component_tests.cpp`.
 - `ofx/gui/XYPad.h`: square where a point is dragged on two axes; tested in `libs/ofx_gui/tests/gui_component_tests.cpp`.

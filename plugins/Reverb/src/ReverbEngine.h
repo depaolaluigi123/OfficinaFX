@@ -6,6 +6,7 @@
 
 #include <ofx/dsp/Biquad.h>
 #include <ofx/dsp/Math.h>
+#include <ofx/dsp/ReverbBlocks.h>
 
 #include <array>
 #include <cstdint>
@@ -319,6 +320,10 @@ private:
     double springDensity = 0.5;
     double springDispA = 0.6;
     int springStages = 24;
+
+    // ---- bloom (swell ahead of the tank) and vintage digital (converters around it)
+    std::array<ofx::dsp::BloomFir, 2> bloom;
+    std::array<ofx::dsp::VintageConverter, 2> convIn, convOut;
 
     // ---- shaped envelope / buildup
     double fastEnv = 0.0, slowEnv = 0.0;

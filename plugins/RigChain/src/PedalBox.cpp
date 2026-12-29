@@ -119,12 +119,67 @@ PedalKnob::PedalKnob (RigChainProcessor& p, int pos, int i) : proc (p), position
     addAndMakeVisible (slider);
     attachment = std::make_unique<juce::SliderParameterAttachment> (*proc.getState().getParameter (ids::knob (position, index)), slider);
     slider.onValueChange = [this] { repaint(); };
+    slider.onRightClick = [this] { openEntry(); };
+}
+
+void PedalKnob::Dial::mouseDown (const juce::MouseEvent& e)
+{
+    rightPress = e.mods.isRightButtonDown();
+    if (! rightPress)
+        Slider::mouseDown (e);
+    else if (isEnabled())
+        onRightClick();
+}
+
+void PedalKnob::Dial::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! rightPress)
+        Slider::mouseDrag (e);
+}
+
+void PedalKnob::Dial::mouseUp (const juce::MouseEvent& e)
+{
+    if (! rightPress)
+        Slider::mouseUp (e);
+}
+
+void PedalKnob::Dial::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (! rightPress)
+        Slider::mouseDoubleClick (e);
+}
+
+void PedalKnob::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isRightButtonDown() && slider.isEnabled())
+        openEntry();
+}
+
+void PedalKnob::openEntry()
+{
+    entry.open (*this, getLocalBounds().removeFromBottom (11), getValueText(),
+                slider.findColour (juce::Slider::rotarySliderFillColourId), [this] (const juce::String& t) { applyText (t); });
+}
+
+void PedalKnob::applyText (const juce::String& typed)
+{
+    juce::StringArray names;
+    for (const auto& s : stepNames (def))
+        names.add (word (s));
+    float k01 = 0.0f;
+    if (typed.trim() == getValueText() || ! parseKnob (def, typed, names, k01))
+        return;
+    juce::Slider::ScopedDragNotification gesture (slider);
+    slider.setValue (k01, juce::sendNotificationSync);
 }
 
 void PedalKnob::setDefinition (const KnobDef& d)
 {
+    if (juce::String (def.label) != d.label)
+        entry.close(); // the place holds another pedal
     def = d;
-    slider.setDoubleClickReturnValue (true, d.def);
+    // a double click brings back the default; a pan goes to the centre
+    slider.setDoubleClickReturnValue (true, juce::String (d.label).startsWith ("Pan ") ? 0.5 : (double) d.def);
     repaint();
 }
 
@@ -204,9 +259,28 @@ PedalBox::PedalBox (RigChainProcessor& p, int pos, std::function<void()> c)
     addChildComponent (slowerArrow);
     fasterArrow.onClick = [this] { stepSpeed (1); };
     addChildComponent (fasterArrow);
+    headsButton.setClickingTogglesState (true);
+    headsButton.setColour (juce::TextButton::buttonOnColourId, sage);
+    headsButton.setColour (juce::TextButton::textColourOnId, background);
+    headsButton.onClick = [this]
+    {
+        showDelayControls (delayMode());
+        repaint();
+    };
+    addChildComponent (headsButton);
     for (int i = 0; i < (int) choiceButtons.size(); ++i)
     {
-        choiceButtons[(size_t) i].onClick = [this, i] { showChoiceMenu (buttonKnobs().getStart() + i); };
+        choiceButtons[(size_t) i].setColour (juce::TextButton::buttonOnColourId, sage); // a switch that is on
+        choiceButtons[(size_t) i].setColour (juce::TextButton::textColourOnId, background);
+        choiceButtons[(size_t) i].onClick = [this, i]
+        {
+            const int index = buttonKnobs()[i];
+            const auto& d = pedalInfo (type).knobs[index];
+            if (isSwitch (d)) // no menu
+                choose (index, stepIndex (d, proc.getPedal (position).k[(size_t) index]) == 1 ? 1 : 2);
+            else
+                showChoiceMenu (index);
+        };
         addChildComponent (choiceButtons[(size_t) i]);
     }
     file.setExtensions ({ "nam" });
@@ -220,6 +294,7 @@ PedalBox::PedalBox (RigChainProcessor& p, int pos, std::function<void()> c)
 void PedalBox::languageChanged()
 {
     tapButton.setButtonText (tr ("rig.tap"));
+    headsButton.setButtonText (tr ("rig.heads"));
     slowerArrow.setTooltip (tr ("rig.rotary.slower"));
     fasterArrow.setTooltip (tr ("rig.rotary.faster"));
     repaint();
@@ -228,6 +303,34 @@ void PedalBox::languageChanged()
             k->repaint();
     file.repaint();
     refreshButtons();
+}
+
+int PedalBox::delayMode() const
+{
+    return stepIndex (pedalInfo (Delay).knobs[5], proc.getPedal (position).k[5]);
+}
+
+void PedalBox::showDelayControls (int mode)
+{
+    if (mode != shownMode) // a new mode closes the heads
+        headsButton.setToggleState (false, juce::dontSendNotification);
+    shownMode = mode;
+    headsButton.setVisible (DelayPedal::hasHeads (mode));
+    const bool heads = headsButton.getToggleState();
+    for (int i = 0; i < 4; ++i)
+        choiceButtons[(size_t) i].setVisible (! heads);
+    choiceButtons[5].setVisible (! heads);
+    for (int i : { 10, 11 })
+        knob (i).setVisible (! heads);
+    for (int i = DelayPedal::kVolumeKnob; i < DelayPedal::kPanKnob + DelayPedal::kDrumHeads; ++i)
+        if (heads)
+        {
+            knob (i).setDefinition (pedalInfo (Delay).knobs[i]);
+            knob (i).setVisible (true);
+        }
+        else if (knobs[(size_t) i] != nullptr)
+            knobs[(size_t) i]->setVisible (false);
+    resized();
 }
 
 PedalKnob& PedalBox::knob (int index)
@@ -241,12 +344,21 @@ PedalKnob& PedalBox::knob (int index)
     return *k;
 }
 
-juce::Range<int> PedalBox::buttonKnobs() const noexcept
+juce::Array<int> PedalBox::buttonKnobs() const
 {
     if (type == GuitarSynth)
-        return { kSynthChoice, kSynthChoice + 6 };
+        return { kSynthChoice, kSynthChoice + 1, kSynthChoice + 2, kSynthChoice + 3, kSynthChoice + 4, kSynthChoice + 5 };
     if (isSliderEq (type))
-        return { eq::kCount, eq::kLevelRange + 1 };
+        return { eq::kCount, eq::kCount + 1, eq::kCount + 2 };
+    if (type == Delay)
+        // mode, character (the drum has its own tone: its record head there), reverse, modulation, sync, mono
+        return { 5, delayMode() == DelayPedal::kDrum ? DelayPedal::kRecordKnob : 7, 8, 9, 1, DelayPedal::kMonoKnob };
+    if (type == Reverb)
+        return { 0 };
+    if (type == MultiDelay)
+        return { 3, 6, 7 };
+    if (type == MultibandDelay)
+        return { 10, 11, 12, 13, 14 };
     return {};
 }
 
@@ -299,6 +411,51 @@ void PedalBox::refreshButtons()
             speedStep = step;
             repaint (kSpeedName);
         }
+    }
+    if (type == Delay || type == Reverb || type == MultiDelay || type == MultibandDelay)
+    {
+        const auto& info = pedalInfo (type);
+        const auto data = proc.getPedal (position);
+        const auto indices = buttonKnobs();
+        const int mode = type == Delay ? stepIndex (info.knobs[5], data.k[5]) : 0;
+        for (int i = 0; i < indices.size(); ++i)
+        {
+            const int index = indices[i];
+            const auto& d = info.knobs[index];
+            const int step = stepIndex (d, data.k[(size_t) index]);
+            auto& button = choiceButtons[(size_t) i];
+            if (isSwitch (d))
+            {
+                button.setButtonText (tr ("rig.k." + juce::String (d.label)));
+                button.setToggleState (step == 1, juce::dontSendNotification);
+            }
+            else
+            {
+                button.setButtonText (word (stepNames (d)[step]));
+                button.setTooltip (tr ("rig.k." + juce::String (d.label)));
+            }
+            // the machines have their own tone; only single and ping-pong play backwards
+            const bool enabled = type != Delay
+                                 || ((index != 7 || ! DelayPedal::isMachine (mode))
+                                     && (index != 8 || mode == DelayPedal::kSingle || mode == DelayPedal::kPingPong)
+                                     && (index != DelayPedal::kMonoKnob || stepIndex (info.knobs[9], data.k[9]) == 1));
+            button.setEnabled (enabled);
+            button.setAlpha (enabled ? 1.0f : 0.35f);
+        }
+        if (type == Delay)
+        {
+            if (mode != shownMode)
+            {
+                showDelayControls (mode);
+                repaint();
+            }
+            const bool modOff = stepIndex (info.knobs[9], data.k[9]) == 0;
+            knob (10).setDimmed (modOff);
+            knob (11).setDimmed (modOff);
+        }
+        if (type == MultibandDelay)
+            for (int i = 0; i < 3; ++i)
+                knob (3 * i).setDimmed (stepIndex (info.knobs[10 + i], data.k[(size_t) (10 + i)]) > 0);
     }
     if (type == Delay)
     {
@@ -371,13 +528,23 @@ void PedalBox::rebuild()
     const bool used = type != Empty, synth = type == GuitarSynth;
     footswitch.setVisible (used);
     remove.setVisible (used);
-    tapButton.setVisible (type == Delay || type == ReverseDelay || type == MultiDelay || type == GrainDelay);
+    tapButton.setVisible (type == Delay || type == MultiDelay || type == GrainDelay);
     divisionButton.setVisible (type == Delay);
     typeButton.setVisible (typeKnob (type) >= 0);
     slowerArrow.setVisible (type == Rotary);
     fasterArrow.setVisible (type == Rotary);
+    headsButton.setVisible (false); // showDelayControls()
+    headsButton.setToggleState (false, juce::dontSendNotification);
+    shownMode = -1;
     for (int i = 0; i < (int) choiceButtons.size(); ++i)
-        choiceButtons[(size_t) i].setVisible (i < buttonKnobs().getLength());
+        {
+        auto& button = choiceButtons[(size_t) i];
+        button.setVisible (i < buttonKnobs().size());
+        button.setEnabled (true);
+        button.setAlpha (1.0f);
+        button.setToggleState (false, juce::dontSendNotification);
+        button.setTooltip ({});
+    }
     if (isSliderEq (type) && eqPanel == nullptr)
     {
         eqPanel = std::make_unique<EqPanel> (proc, position);
@@ -394,10 +561,15 @@ void PedalBox::rebuild()
             k->setDimmed (false);
         }
     // the delay's subdivision is on a button, the synth's waves and targets too
-    const int shown = isSliderEq (type) ? 0 : synth ? kSynthChoice : type == Delay ? 6 : info.numKnobs;
+    const int shown = isSliderEq (type) ? 0 : synth ? kSynthChoice : info.numKnobs;
+    const auto onButtons = buttonKnobs();
     for (int i = 0; i < juce::jmin (shown, info.numKnobs); ++i)
     {
-        if (i == typeKnob (type) || (type == Rotary && i == 0)) // on a button, on the arrows
+        // on a button, on the arrows; the subdivision of the delay has its own button
+        if (i == typeKnob (type) || (type == Rotary && i == 0) || onButtons.contains (i))
+            continue;
+        // the delay: division and record head are buttons, the drum heads have their own view
+        if (type == Delay && (i == 6 || i == 7 || i >= DelayPedal::kRecordKnob))
             continue;
         knob (i).setDefinition (info.knobs[i]);
         knob (i).setVisible (true);
@@ -416,6 +588,7 @@ void PedalBox::resized()
     fasterArrow.setBounds (kSpeedName.getRight() + 4, kSpeedName.getY(), 30, kSpeedName.getHeight());
     tapButton.setBounds (getWidth() - 36, 170, 32, 20);
     divisionButton.setBounds (2, 170, 36, 20);
+    headsButton.setBounds (getWidth() / 2 + 20, 170, getWidth() / 2 - 58, 20); // between footswitch and TAP
     if (isSliderEq (type))
     {
         choiceButtons[0].setBounds (4, 172, 92, 17);
@@ -429,6 +602,11 @@ void PedalBox::resized()
         for (int i = 0; i < 6; ++i)
             choiceButtons[(size_t) i].setBounds (side[i] == 0 ? 4 : getWidth() - 96, 154 + row[i] * 15, 92, 14);
     }
+    auto place = [this] (int index, int x, int y, int w, int h)
+    {
+        if (auto& k = knobs[(size_t) index])
+            k->setBounds (x, y, w, h);
+    };
     if (eqPanel != nullptr)
         eqPanel->setBounds (0, 22, getWidth(), 139);
     file.setBounds (4, 126, getWidth() - 8, 24);
@@ -438,6 +616,58 @@ void PedalBox::resized()
         for (int cell = 0; cell < 9; ++cell) // knobs 1..9
             if (auto& k = knobs[(size_t) cell + 1])
                 k->setBounds (cell < 5 ? 2 + cell * w : getWidth() / 2 - 2 * w + (cell - 5) * w, cell < 5 ? 26 : 71, w, 45);
+        return;
+    }
+    if (type == Delay) // two places: a row of knobs, the menus at the left, the modulation at the right
+    {
+        const int w = (getWidth() - 4) / 4;
+        for (int i = 0; i < 4; ++i)
+            place (i == 0 ? 0 : i + 1, 2 + i * w, 26, w, 45);
+        choiceButtons[0].setBounds (6, 84, 100, 18);  // mode
+        choiceButtons[1].setBounds (6, 116, 100, 18); // character
+        choiceButtons[2].setBounds (6, 140, 100, 18); // reverse
+        choiceButtons[3].setBounds (116, 76, getWidth() - 162, 18);
+        choiceButtons[5].setBounds (getWidth() - 44, 76, 34, 18); // mono modulation
+        place (10, 118, 102, 54, 45);
+        place (11, 172, 102, 54, 45);
+        choiceButtons[4].setBounds (42, 170, 46, 20); // sync, beside the division
+        for (int h = 0; h < DelayPedal::kDrumHeads; ++h) // the heads view: volume above, pan below
+        {
+            place (DelayPedal::kVolumeKnob + h, 2 + h * w, 71, w, 45);
+            place (DelayPedal::kPanKnob + h, 2 + h * w, 116, w, 45);
+        }
+        return;
+    }
+    if (type == Reverb) // the type needs the whole width for its names
+    {
+        choiceButtons[0].setBounds (4, 40, getWidth() - 8, 20);
+        place (1, 2, 71, (getWidth() - 4) / 2, 45);
+        place (2, 2 + (getWidth() - 4) / 2, 71, (getWidth() - 4) / 2, 45);
+        place (3, getWidth() / 2 - 27, 116, 54, 45);
+        return;
+    }
+    if (type == MultiDelay) // the last cell of the grid holds pattern, character and ping-pong
+    {
+        place (0, 2, 26, 46, 45);
+        place (1, 56, 26, 46, 45);
+        place (2, 2, 71, 46, 45);
+        place (4, 56, 71, 46, 45);
+        place (5, 2, 116, 46, 45);
+        for (int i = 0; i < 3; ++i)
+            choiceButtons[(size_t) i].setBounds (46, 117 + i * 15, getWidth() - 49, 14);
+        return;
+    }
+    if (type == MultibandDelay) // one row per band, then mix and the switches
+    {
+        for (int band = 0; band < 3; ++band)
+        {
+            for (int i = 0; i < 3; ++i)
+                place (3 * band + i, 30 + i * 36, 26 + band * 45, 36, 45);
+            choiceButtons[(size_t) band].setBounds (139, 39 + band * 45, 30, 18);
+        }
+        place (9, 175, 56, 50, 45);
+        choiceButtons[3].setBounds (171, 120, getWidth() - 174, 18);
+        choiceButtons[4].setBounds (171, 141, getWidth() - 174, 18);
         return;
     }
     const bool synth = type == GuitarSynth;
@@ -518,6 +748,19 @@ void PedalBox::paint (juce::Graphics& g)
         g.drawFittedText (shown.text, shown.area, juce::Justification::centred, 1, kTitleSqueeze);
     }
 
+    if (type == Delay && ! headsButton.getToggleState()) // captions of the menus, frame of the modulation group
+    {
+        fitted (g, tr ("rig.k.Mode"), { 6, 72, 100, 12 }, 10.0f, text);
+        fitted (g, tr (shownMode == DelayPedal::kDrum ? "rig.k.Record Head" : "rig.k.Character"), { 6, 104, 100, 12 }, 10.0f, text);
+        g.setColour (text.withAlpha (0.3f));
+        g.drawRoundedRectangle (112.0f, 72.0f, (float) getWidth() - 118.0f, 86.0f, 5.0f, 1.0f);
+    }
+    if (type == Reverb)
+        fitted (g, tr ("rig.k.Type"), { 6, 27, getWidth() - 12, 12 }, 10.0f, text);
+    if (type == MultibandDelay)
+        for (int band = 0; band < 3; ++band)
+            fitted (g, tr ("rig.band." + juce::String (band)), { 3, 40 + band * 45, 27, 16 }, 10.0f, text, true);
+
     if (type == Rotary)
     {
         g.setColour (juce::Colour (0xff17191d));
@@ -564,6 +807,8 @@ void PedalBox::addTypes (juce::PopupMenu& menu) const
         if ((Category) c == Category::Drive) // related sounds side by side
             types = { Boost, TrebleBooster, Overdrive, ClearDrive, RawDrive, TubeDrive, Distortion, RawDist, HighGain,
                       Fuzz, TransistorFuzz, SustainFuzz, OctaveFuzz, BassDrive, Preamp, TapeSat, BitCrusher, Feedbacker };
+        else if ((Category) c == Category::Time) // the delays first, then the reverbs
+            types = { Delay, MultiDelay, GrainDelay, MultibandDelay, Reverb, Shimmer, Stutter };
         else
             for (int t = 1; t < kNumPedalTypes; ++t)
                 if (pedalInfo (t).category == (Category) c && ! isSliderEq (t))
@@ -632,7 +877,7 @@ void PedalBox::showChoiceMenu (int index)
         menu.addItem (i + 1, range ? juce::String::charToString (0xb1) + names[i] + " dB" : word (names[i]), true, i == current);
     menu.setLookAndFeel (&getLookAndFeel());
     juce::Component::SafePointer<PedalBox> self (this);
-    menu.showMenuAsync (menuOptions (typeKnob (type) >= 0 ? typeButton : choiceButtons[(size_t) (index - buttonKnobs().getStart())]).withMaximumNumColumns (1),
+    menu.showMenuAsync (menuOptions (typeKnob (type) >= 0 ? typeButton : choiceButtons[(size_t) buttonKnobs().indexOf (index)]).withMaximumNumColumns (1),
                         [self, index] (int result)
     {
         if (self != nullptr && result != 0)

@@ -69,12 +69,12 @@ RigChainProcessor::RigChainProcessor()
         slots[(size_t) p] = std::make_unique<PedalSlot> ([&nam] (int type) -> std::unique_ptr<Pedal>
         {
             if (type == NamPedal)
-                return std::make_unique<rigchain::NamPedal> (nam);
+                return std::make_unique<class rigchain::NamPedal> (nam);
             return createPedal (type);
         });
         nam.onChange = [this] { updateLatency(); };
     }
-    amp = std::make_unique<PedalSlot> ([this] (int) -> std::unique_ptr<Pedal> { return std::make_unique<rigchain::NamPedal> (ampNam); });
+    amp = std::make_unique<PedalSlot> ([this] (int) -> std::unique_ptr<Pedal> { return std::make_unique<class rigchain::NamPedal> (ampNam); });
     ampNam.onChange = [this] { updateLatency(); };
     cabNam.onChange = [this] { updateLatency(); };
 
