@@ -112,16 +112,18 @@ and audio restoration. This package contains the $1 plugins.
 TEXT
 }
 
-# ofx_package <vst3|lv2> <folder from the archive> <folder name inside the archive>
+# ofx_package <vst3|lv2> <archive> [folder inside the archive; none: the plugins are at its root]
 ofx_package() {
-  local format="$1" archive="$2" folder="$3" name="officinafx-$1" src="$work/$1" dest version glibc
+  local format="$1" archive="$2" folder="${3:-}" name="officinafx-$1" src="$work/$1" dest version glibc
   local label summary docs="/usr/share/doc/officinafx-$1"
   rm -rf "$src"
   mkdir -p "$src"
   ofx_info "Unpacking $(basename "$archive")"
   tar -xJf "$archive" -C "$src"
-  [ -d "$src/$folder" ] || ofx_die "$(basename "$archive") does not contain the $folder folder"
-  src="$src/$folder"
+  if [ -n "$folder" ]; then
+    [ -d "$src/$folder" ] || ofx_die "$(basename "$archive") does not contain the $folder folder"
+    src="$src/$folder"
+  fi
 
   version="$(tr -d '[:space:]' < "$src/VERSION")"
   [ -n "$version" ] && [ "$version" != unknown ] || ofx_die "no version in $(basename "$archive")"
@@ -308,5 +310,5 @@ lv2="$(find "$archives" -maxdepth 1 -name 'OfficinaFX-linux-*-LV2.tar.xz' | head
 [ -n "$vst3" ] || ofx_die "no OfficinaFX-linux-*-VST3.tar.xz in $archives"
 [ -n "$lv2" ] || ofx_die "no OfficinaFX-linux-*-LV2.tar.xz in $archives"
 ofx_package vst3 "$vst3" OfficinaFX
-ofx_package lv2 "$lv2" OfficinaFX-LV2
+ofx_package lv2 "$lv2"
 ls -l "$out"

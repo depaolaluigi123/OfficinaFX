@@ -289,8 +289,8 @@ ofx_require_archivers() {
   ofx_require xz "Install it (Debian/Ubuntu: sudo apt install xz-utils; Fedora: sudo dnf install xz; macOS: brew install xz; Windows: it comes with Git Bash)"
 }
 
-# ofx_archive <parent folder> <archive without extension> <folder name>...
-# Writes a .tar.xz file holding the named folders of the parent folder. Sets ARCHIVE.
+# ofx_archive <parent folder> <archive without extension> <name>...
+# Writes a .tar.xz file holding the named files and folders of the parent folder. Sets ARCHIVE.
 # xz -9e with a 256 MiB dictionary, on one thread: every plugin contains the same JUCE code, and
 # only a dictionary that large finds it again in the next plugins (about 43 MB for the 70 Linux
 # VST3 plugins, 54 MB with 7-Zip and its executable filter). Compressing needs about 2.7 GB of
@@ -338,8 +338,10 @@ ofx_collect() {
 
 # ofx_apply_icons <package folder> <system name>
 # Puts the OfficinaFX icon (resources/icon, see scripts/make_icons.sh) in the package folder and in
-# every .vst3 bundle, the way each system looks for it; on Linux and Windows also in the LV2 folder
-# (OfficinaFX-LV2, next to the package folder) and its bundles. Best effort: the icons are cosmetic.
+# every .vst3 bundle, the way each system looks for it; on Linux and Windows also in every .lv2
+# bundle (in OfficinaFX-LV2, next to the package folder), but not in that folder: its content is the
+# root of the LV2 archive, and a folder icon there would replace the one of the user's LV2 folder.
+# Best effort: the icons are cosmetic.
 ofx_apply_icons() {
   local package="$1" kind="${2%%-*}" icons="$ROOT_DIR/resources/icon" folder bundle plist
   local lv2
@@ -347,17 +349,17 @@ ofx_apply_icons() {
   [ -d "$icons" ] || { ofx_info "Warning: $icons not found, no icons"; return 0; }
   case "$kind" in
     linux)
-      for folder in "$package" "$package"/*.vst3 "$lv2" "$lv2"/*.lv2; do
+      for folder in "$package" "$package"/*.vst3 "$lv2"/*.lv2; do
         [ -d "$folder" ] || continue
         cp "$icons/officinafx.png" "$folder/.officinafx.png"
         printf '[Desktop Entry]\nIcon=./.officinafx.png\n' > "$folder/.directory"
       done ;;
     windows)
       # Windows shows desktop.ini icons only for folders with the read-only attribute (see README.txt).
-      for folder in "$package" "$package"/*.vst3 "$lv2" "$lv2"/*.lv2; do
+      for folder in "$package" "$package"/*.vst3 "$lv2"/*.lv2; do
         [ -d "$folder" ] || continue
         local ico=PlugIn.ico
-        if [ "$folder" = "$package" ] || [ "$folder" = "$lv2" ]; then ico=officinafx.ico; fi
+        if [ "$folder" = "$package" ]; then ico=officinafx.ico; fi
         cp "$icons/officinafx.ico" "$folder/$ico"
         printf '[.ShellClassInfo]\r\nIconResource=%s,0\r\n' "$ico" > "$folder/desktop.ini"
       done ;;
@@ -387,8 +389,9 @@ plistlib.dump(d,open(p,"wb"))' "$plist"
 # ofx_build <build folder> <dist name> <install folder> <archive name> [extra cmake configure arguments...]
 # The unpacked plugins stay in <build folder>/package: OfficinaFX (the VST3 plugins) and OfficinaFX-LV2
 # (the LV2 plugins), each with the documents. dist/<dist name> gets only one archive per format:
-# <archive name>-VST3.tar.xz with the OfficinaFX folder and <archive name>-LV2.tar.xz with OfficinaFX-LV2
-# (a Debug build adds -debug at the end: <archive name>-VST3-debug.tar.xz).
+# <archive name>-VST3.tar.xz with the OfficinaFX folder and <archive name>-LV2.tar.xz with the content
+# of OfficinaFX-LV2, without the folder itself: LV2 hosts do not look into subfolders, so it can be
+# extracted straight into the LV2 folder (a Debug build adds -debug at the end: <archive name>-VST3-debug.tar.xz).
 # With --format only that format is built, packaged and compressed; the archive of the other format
 # from an earlier build stays in dist/<dist name>.
 ofx_build() {
@@ -457,7 +460,8 @@ ofx_build() {
     archives="${ARCHIVE#"$ROOT_DIR"/}"
   fi
   if ofx_builds_format LV2; then
-    ofx_archive "$(dirname "$lv2_package")" "$dist_dir/$archive_name-LV2$debug" "$(basename "$lv2_package")"
+    local lv2_entries=("$lv2_package"/*)
+    ofx_archive "$lv2_package" "$dist_dir/$archive_name-LV2$debug" "${lv2_entries[@]##*/}"
     archives="${archives:+$archives and }${ARCHIVE#"$ROOT_DIR"/}"
   fi
   ofx_info "Done: $count plugins in $archives"

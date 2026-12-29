@@ -30,7 +30,7 @@ Ogni plugin è descritto in `plugins/<Nome>/SPEC-it.md`.
 
 ## Installazione
 
-Estrai il file `.tar.xz` del tuo sistema: su Linux e macOS con `tar -xf <file>` (o dal file manager), su Windows 11 (23H2 o successivo) da Esplora file (tasto destro, Estrai tutto), sulle versioni precedenti di Windows con [7-Zip](https://www.7-zip.org). Per ogni sistema ci sono due archivi, uno per formato: `…-VST3.tar.xz` contiene la cartella `OfficinaFX` con i plugin VST3, `…-LV2.tar.xz` la cartella `OfficinaFX-LV2` con i plugin LV2. Scarica il formato che usa la tua DAW, oppure entrambi.
+Estrai il file `.tar.xz` del tuo sistema: su Linux e macOS con `tar -xf <file>` (o dal file manager), su Windows 11 (23H2 o successivo) da Esplora file (tasto destro, Estrai tutto), sulle versioni precedenti di Windows con [7-Zip](https://www.7-zip.org). Per ogni sistema ci sono due archivi, uno per formato: `…-VST3.tar.xz` contiene la cartella `OfficinaFX` con i plugin VST3, `…-LV2.tar.xz` direttamente le cartelle `.lv2` dei plugin, senza una cartella che le racchiuda. Scarica il formato che usa la tua DAW, oppure entrambi.
 
 Su Linux puoi anche installare i plugin dai repository dei pacchetti: vedi [Pacchetti per Linux](#pacchetti-per-linux-apt-dnf-aur).
 
@@ -47,7 +47,7 @@ Scegli il file a 64 o a 32 bit in base alla tua DAW: un plugin a 32 bit funziona
 
 Ogni plugin è una cartella intera (per esempio `OfficinaFX/Officina Delay.vst3`): non estrarne i singoli file. Se la cartella di destinazione non esiste, creala; poi fai una nuova scansione dei plugin nella DAW. Se hai copie più vecchie degli stessi plugin (per esempio direttamente nella cartella VST3), eliminale, altrimenti la DAW li mostra due volte.
 
-**LV2.** Copia le cartelle `.lv2` che si trovano dentro `OfficinaFX-LV2` (non la cartella `OfficinaFX-LV2` stessa: gli host LV2 non guardano nelle sottocartelle) in una di queste cartelle:
+**LV2.** Estrai l'archivio LV2 in una di queste cartelle, oppure copiaci le cartelle `.lv2` (gli host LV2 non guardano nelle sottocartelle):
 
 | Sistema | Solo per te | Per tutti gli utenti (servono i permessi di amministratore) |
 |---|---|---|
@@ -62,11 +62,9 @@ In LV2 l'ingresso sidechain di un plugin è sempre presente, anche quando non vi
 Per esempio, su Linux:
 
 ```
-tar -xf OfficinaFX-linux-64bit-VST3.tar.xz
-tar -xf OfficinaFX-linux-64bit-LV2.tar.xz
 mkdir -p ~/.vst3 ~/.lv2
-cp -r OfficinaFX ~/.vst3/
-cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/
+tar -xf OfficinaFX-linux-64bit-VST3.tar.xz -C ~/.vst3
+tar -xf OfficinaFX-linux-64bit-LV2.tar.xz -C ~/.lv2
 ```
 
 I plugin per macOS non sono autenticati da Apple. Se macOS li blocca dopo un download, esegui:

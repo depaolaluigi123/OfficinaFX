@@ -30,7 +30,7 @@ Each plugin is described in `plugins/<Name>/SPEC.md`.
 
 ## Installing
 
-Extract the `.tar.xz` file for your system: on Linux and macOS with `tar -xf <file>` (or from the file manager), on Windows 11 (23H2 or newer) from File Explorer (right click, Extract All), on older Windows with [7-Zip](https://www.7-zip.org). Every system has two archives, one per format: `…-VST3.tar.xz` contains the `OfficinaFX` folder with the VST3 plugins, `…-LV2.tar.xz` the `OfficinaFX-LV2` folder with the LV2 plugins. Download the format your DAW uses, or both.
+Extract the `.tar.xz` file for your system: on Linux and macOS with `tar -xf <file>` (or from the file manager), on Windows 11 (23H2 or newer) from File Explorer (right click, Extract All), on older Windows with [7-Zip](https://www.7-zip.org). Every system has two archives, one per format: `…-VST3.tar.xz` contains the `OfficinaFX` folder with the VST3 plugins, `…-LV2.tar.xz` the `.lv2` plugin folders themselves, without a folder around them. Download the format your DAW uses, or both.
 
 On Linux you can also install the plugins from the package repositories: see [Linux packages](#linux-packages-apt-dnf-aur).
 
@@ -47,7 +47,7 @@ Pick the 64-bit or the 32-bit compressed file according to your DAW: a 32-bit pl
 
 Every plugin is a whole folder (for example `OfficinaFX/Officina Delay.vst3`): do not take single files out of it. Create the destination folder if it does not exist, then rescan the plugins in your DAW. If you have older copies of the same plugins (for example directly in the VST3 folder), delete them, or the DAW will show them twice.
 
-**LV2.** Copy the `.lv2` folders that are inside `OfficinaFX-LV2` (not the `OfficinaFX-LV2` folder itself: LV2 hosts do not look into subfolders) to one of these folders:
+**LV2.** Extract the LV2 archive into one of these folders, or copy the `.lv2` folders there (LV2 hosts do not look into subfolders):
 
 | System | Only for you | For all users (needs administrator rights) |
 |---|---|---|
@@ -62,11 +62,9 @@ In LV2 the sidechain input of a plugin is always there, even when nothing is rou
 For example, on Linux:
 
 ```
-tar -xf OfficinaFX-linux-64bit-VST3.tar.xz
-tar -xf OfficinaFX-linux-64bit-LV2.tar.xz
 mkdir -p ~/.vst3 ~/.lv2
-cp -r OfficinaFX ~/.vst3/
-cp -r OfficinaFX-LV2/*.lv2 ~/.lv2/
+tar -xf OfficinaFX-linux-64bit-VST3.tar.xz -C ~/.vst3
+tar -xf OfficinaFX-linux-64bit-LV2.tar.xz -C ~/.lv2
 ```
 
 The macOS plugins are not notarized by Apple. If macOS blocks them after a download, run:
