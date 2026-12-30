@@ -1,4 +1,5 @@
-**English** | [Italiano](SPEC-it.md)
+<details open>
+<summary><b>EN English</b></summary>
 
 # Officina Broadband Noise Reducer (`Odns`)
 
@@ -17,3 +18,28 @@ Parameter ids are in `src/BroadbandNoiseReducerIds.h`; all plugins also have `mo
 **Tests** (`tests/`, 44.1 and 96 kHz): shared checks; learned white noise at -40 dBFS reduced by at least 15 dB (spec) and a -10 dBFS 1 kHz sine changed by at most 0.5 dB (theory 0.001 dB); noise-only listen of a clean sine below -50 dBFS; clean plucked programme (profile at -100 dBFS) null at most -60 dB re the input; amount 0 is a null (latency compensated) and latency follows `resolution`; adaptive mode reduces stationary noise by at least 10 dB after 6 s (estimate within 3 dB, spec 15 dB); profile survives a state round trip; the residual of stationary noise has no spectral outlier above 17 dB over the mean, median of nine noises (theory 10.6 dB for Gaussian noise).
 
 **Threshold and graph (round 3).** `threshold` ranges from -50 to +50 dB (default 0; saved values outside are clamped on load); in Shape the clamp of the total per-bin threshold is +-80 dB. The editor (840 x 780) has the graph across the top, 20 Hz-20 kHz: input (thin line), output (sage area), removed part (copper area), a dashed noise line (= what the engine compares with the signal: profile or tracker x threshold, bands, dialogue offsets, shelf, hiss; the noise estimate comes from the engine, the threshold offset follows the knobs at once) and, on the right scale (0..-60 dB), the curve of the maximum reduction (Reduction, Amount, bands, shelf, hiss, warmth), visible even without audio. The markers 1-5 at the band frequencies can be dragged (x = `bandFreq`, y = `bandReduction`, one gesture per parameter); double click resets that band (frequency, threshold and reduction). Hover shows frequency and values. With no noise source (Manual/Dialogue without profile and without Adaptive) the graph says "Learn the noise or switch Adaptive on"; in Simple mode a line says that only Amount is used. The engine publishes the left-channel data (no effect on the audio).
+
+</details>
+
+<details>
+<summary><b>IT Italiano</b></summary>
+
+# Officina Broadband Noise Reducer (`Odns`)
+
+Riduzione spettrale del rumore a banda larga. Categoria VST3 Fx|Restoration, stereo, latenza pari alla dimensione di frame scelta (512-8192 campioni, comunicata all'host e aggiornata sul thread messaggi al cambio di `resolution`: se il cambio arriva da un altro thread, ad esempio l'automazione dell'host, la applica un timer a 20 Hz). GPLv3, codice originale da tecniche pubbliche.
+
+**Motore.** STFT con finestra di Hann e sovrapposizione 75 % per canale. Per ogni bin: `gamma = |X|^2 / (lambda * 10^(thr/10))`, SNR a priori con stima decision-directed `xi = a * G_prec^2 * gamma_prec + (1 - a) * max(gamma - 1, 0)` (a = 0,90-0,98 da `smoothing`), `xi` mediato su +-w bin (w cresce con `smoothing` ed è costante in hertz) così i bin isolati non creano "rumore musicale" e i picchi tonali restano intatti, poi guadagno di tipo Wiener `xi / (xi + 3)` (sovra-sottrazione 3) con pavimento a `-reduction` dB. I guadagni sono smussati nel tempo: l'apertura usa `attack`, la chiusura `release`; un bin con guadagno obiettivo vicino a 1 si apre subito. `transients` spinge il guadagno verso 1 sui salti di energia a banda larga.
+
+**Sorgente del rumore.** Profilo appreso (`learn`: cattura il successivo 1,5 s, memorizzato su 96 celle in frequenza logaritmica quindi indipendente da `resolution`, salvato nello stato della sessione), oppure tracker a statistica del minimo (periodogramma smussato, minimo su quattro sotto-finestre da 0,75 s, fattore di bias 1,8) quando `mode` è Adaptive, `adaptive` è attivo, o `mode` è Simple senza profilo. Le modalità Manual e Dialogue senza profilo lasciano passare il segnale intatto.
+
+**Modalità.** Simple: solo `amount` (0-100 % corrisponde a un pavimento di 0-40 dB, soglia 0). Manual: `threshold`, `reduction`. Adaptive: tracker. Dialogue: come Manual più sei scostamenti di banda `dband1-6` (centri 80, 250, 630, 1600, 4000, 9000 Hz, interpolati); `suggest` li imposta a metà dello scarto (dB, +-12) del livello di rumore di ogni banda dalla media, usando tracker o profilo (circa gli ultimi 3 s).
+
+**Sagomatura.** Cinque bande di correzione (`bandFreq`, `bandThreshold`, `bandReduction`, `bandQ` comune, gaussiane in frequenza logaritmica), shelf alto (`hfShelfFreq`, `hfShelfGain`: riduzione extra sopra l'angolo), `deHiss` (`hissReduction`, `hissCutoff`), `warmth` (fino a 6 dB di riduzione in meno attorno a 320 Hz), `midSide` (M e S elaborati separatamente), `listen` Noise only (emette la parte rimossa). Con `mono` viene elaborata la somma. Il profilo è comune ai canali elaborati (in Mid/Side o mono viene appreso dal segnale elaborato).
+
+Gli id dei parametri sono in `src/BroadbandNoiseReducerIds.h`; tutti i plugin hanno anche `mono` e `bypass` dell'host.
+
+**Test** (`tests/`, 44,1 e 96 kHz): controlli condivisi; rumore bianco appreso a -40 dBFS ridotto di almeno 15 dB (specifica) e sinusoide a 1 kHz a -10 dBFS alterata al massimo di 0,5 dB (teoria 0,001 dB); ascolto del solo rumore di una sinusoide pulita sotto -50 dBFS; programma pizzicato pulito (profilo a -100 dBFS) con nullo al massimo -60 dB rispetto all'ingresso; amount 0 è un nullo (latenza compensata) e la latenza segue `resolution`; la modalità adattiva riduce il rumore stazionario di almeno 10 dB dopo 6 s (stima entro 3 dB, specifica 15 dB); il profilo sopravvive al salvataggio dello stato; il residuo del rumore stazionario non ha picchi spettrali oltre 17 dB sulla media (teoria 10,6 dB per rumore gaussiano).
+
+**Soglia e grafico (giro 3).** `threshold` va da -50 a +50 dB (default 0; le sessioni salvate fuori scala vengono limitate al caricamento); in Shape il limite della soglia totale per bin e' +-80 dB. L'editor (840 x 780) mostra in alto, su tutta la larghezza, il grafico 20 Hz-20 kHz: ingresso (linea sottile), uscita (area salvia), parte rimossa (area rame), linea del rumore tratteggiata (= quello che il motore confronta con il segnale: profilo o tracciatore x soglia, bande, dialogo, shelf, fruscio; la stima del rumore arriva dal motore, l'offset della soglia segue subito le manopole) e, sulla scala di destra (0..-60 dB), la curva della riduzione massima (Reduction, Amount, bande, shelf, fruscio, calore), visibile anche senza audio. I marker 1-5 sulle frequenze delle bande si trascinano (x = `bandFreq`, y = `bandReduction`, un gesto per parametro); doppio clic = ripristino della banda (frequenza, soglia e riduzione). Al passaggio del mouse: frequenza e valori. Senza sorgente di rumore (Manuale/Dialogo senza profilo e senza Adattivo) il grafico avvisa "Impara il rumore o attiva Adattivo"; in modo Semplice una riga ricorda che conta solo Quantita'. Il motore pubblica i dati del canale sinistro (nessun effetto sull'audio).
+
+</details>
