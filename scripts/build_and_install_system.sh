@@ -16,7 +16,8 @@ case "${1:-}" in
     echo "  macOS    /Library/Audio/Plug-Ins/VST3/OfficinaFX (VST3) and /Library/Audio/Plug-Ins/LV2 (LV2)"
     echo "Do not start it with sudo: it asks for the password when it copies the plugins."
     echo "On Windows start Git Bash with 'Run as administrator'."
-    echo "Plugins with the same name are replaced. If a test fails, nothing is installed."
+    echo "The OfficinaFX folder is emptied and the 'Officina *.lv2' plugins are removed before the copy; with --only"
+    echo "only the chosen plugins are replaced. If a test fails, nothing is removed or installed."
     echo "Only one format: build_and_install_system_vst3.sh or build_and_install_system_lv2.sh."
     echo
     ofx_options_help

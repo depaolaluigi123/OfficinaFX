@@ -16,7 +16,8 @@ case "${1:-}" in
     echo "  Linux    ~/.vst3/OfficinaFX (VST3) and ~/.lv2 (LV2)"
     echo "  Windows  %LOCALAPPDATA%\\Programs\\Common\\VST3\\OfficinaFX (VST3) and %APPDATA%\\LV2 (LV2)"
     echo "  macOS    ~/Library/Audio/Plug-Ins/VST3/OfficinaFX (VST3) and ~/Library/Audio/Plug-Ins/LV2 (LV2)"
-    echo "Plugins with the same name are replaced. If a test fails, nothing is installed."
+    echo "The OfficinaFX folder is emptied and the 'Officina *.lv2' plugins are removed before the copy; with --only"
+    echo "only the chosen plugins are replaced. If a test fails, nothing is removed or installed."
     echo "Only one format: build_and_install_user_vst3.sh or build_and_install_user_lv2.sh (or --format vst3|lv2)."
     echo "For all the users of this computer: build_and_install_system.sh."
     echo
