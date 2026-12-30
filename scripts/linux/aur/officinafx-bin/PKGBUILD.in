@@ -24,8 +24,8 @@ sha256sums=('@SHA256_VST3@'
             '@SHA256_LV2@')
 
 _docs() {
-  install -Dm644 "$1/LICENSE.txt" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
-  install -Dm644 "$1/THIRD_PARTY_NOTICES.txt" "$pkgdir/usr/share/doc/$pkgname/THIRD_PARTY_NOTICES.txt"
+  install -Dm644 "$1/LICENSE-OfficinaFX.txt" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
+  install -Dm644 "$1/THIRD_PARTY_NOTICES-OfficinaFX.txt" "$pkgdir/usr/share/doc/$pkgname/THIRD_PARTY_NOTICES.txt"
 }
 
 package_officinafx-vst3-bin() {

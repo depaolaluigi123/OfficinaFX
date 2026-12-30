@@ -17,5 +17,5 @@ If the plugins do not load on an older distribution, use the "old_distros" or th
 "manylinux2014" archive.
 
 Copyright (C) 2026 Luigi De Paola
-OfficinaFX is free software under the GNU GPL version 3. The full license text is in LICENSE.txt.
-The notices of the libraries it contains are in THIRD_PARTY_NOTICES.txt.
+OfficinaFX is free software under the GNU GPL version 3. The full license text is in LICENSE-OfficinaFX.txt.
+The notices of the libraries it contains are in THIRD_PARTY_NOTICES-OfficinaFX.txt.

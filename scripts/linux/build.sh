@@ -16,7 +16,7 @@ case "${1:-}" in
     variant="$1"; shift ;;
   -h|--help) echo "Usage: linux/build.sh [all|all-32bit|standard|old_distros|manylinux2014|native] [options]"
              echo "       linux/build.sh [standard-32bit|old_distros-32bit|manylinux2014-32bit] [options]"
-             echo "The 32-bit variants cannot be used with --install (they would replace the 64-bit plugins)."
+             echo "The 32-bit variants cannot be used with --install or --system (they would replace the 64-bit plugins)."
              ofx_options_help; exit 0 ;;
 esac
 ofx_parse_options "$@"
@@ -53,12 +53,14 @@ ofx_require docker "Install Docker, or use 'scripts/linux/build.sh native' to bu
 
 case "$variant" in
   *-32bit) [ "$INSTALL" -eq 0 ] ||
-    ofx_die "--install is not available for the 32-bit variants: they would replace the 64-bit plugins in $install_dir and $(ofx_lv2_dir)" ;;
+    ofx_die "--install and --system are not available for the 32-bit variants: they would replace the 64-bit plugins" ;;
 esac
 
 # The plugins are installed by this script, not in the container (which has another home folder).
 options=()
-for option in "$@"; do [ "$option" = --install ] || options+=("$option"); done
+for option in "$@"; do
+  case "$option" in --install|--system) ;; *) options+=("$option") ;; esac
+done
 
 variants="$variant"
 [ "$variant" != all ] || variants="$OFX_LINUX_VARIANTS"

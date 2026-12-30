@@ -3,21 +3,23 @@
 # folder inside the VST3 folder of the current user, and the LV2 plugins directly in the LV2 folder
 # of the current user, where the DAWs look for them. Linux: the first
 # variant that this system supports (standard, then old_distros, then manylinux2014).
-# build_and_install_vst3.sh and build_and_install_lv2.sh do the same for one format only (--format).
+# build_and_install_user_vst3.sh and build_and_install_user_lv2.sh do the same for one format only (--format).
 set -euo pipefail
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPTS_DIR/common.sh"
 
 case "${1:-}" in
   -h|--help)
-    echo "Usage: build_and_install.sh [options]"
+    echo "Usage: build_and_install_user.sh [options]"
     echo
-    echo "Builds only the version for this computer, then installs the plugins in:"
+    echo "Builds only the version for this computer, then installs the plugins for the current user in:"
     echo "  Linux    ~/.vst3/OfficinaFX (VST3) and ~/.lv2 (LV2)"
     echo "  Windows  %LOCALAPPDATA%\\Programs\\Common\\VST3\\OfficinaFX (VST3) and %APPDATA%\\LV2 (LV2)"
     echo "  macOS    ~/Library/Audio/Plug-Ins/VST3/OfficinaFX (VST3) and ~/Library/Audio/Plug-Ins/LV2 (LV2)"
-    echo "Plugins with the same name are replaced. If a test fails, nothing is installed."
-    echo "Only one format: build_and_install_vst3.sh or build_and_install_lv2.sh (or --format vst3|lv2)."
+    echo "The OfficinaFX folder is emptied and the 'Officina *.lv2' plugins are removed before the copy; with --only"
+    echo "only the chosen plugins are replaced. If a test fails, nothing is removed or installed."
+    echo "Only one format: build_and_install_user_vst3.sh or build_and_install_user_lv2.sh (or --format vst3|lv2)."
+    echo "For all the users of this computer: build_and_install_system.sh."
     echo
     ofx_options_help
     exit 0 ;;

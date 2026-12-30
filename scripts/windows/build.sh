@@ -8,7 +8,7 @@ bits=64bit
 if [ "${1:-}" = 32bit ]; then bits=32bit; shift; fi
 ofx_parse_options "$@"
 if [ "$bits" = 32bit ] && [ "$INSTALL" -eq 1 ]; then
-  ofx_die "--install is not available for 32bit: the plugins would replace the 64-bit ones. Copy them by hand to C:\\Program Files (x86)\\Common Files\\VST3 and LV2"
+  ofx_die "--install and --system are not available for 32bit: the plugins would replace the 64-bit ones. Copy them by hand to C:\\Program Files (x86)\\Common Files\\VST3 and LV2"
 fi
 
 case "$(uname -s)" in
