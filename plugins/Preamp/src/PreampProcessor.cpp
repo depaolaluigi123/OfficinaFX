@@ -139,7 +139,7 @@ void PreampProcessor::syncSeedFromState()
 {
     if (apvts.state.hasProperty (kDriftSeedProperty))
         driftSeed.store ((std::uint32_t) ((juce::int64) apvts.state.getProperty (kDriftSeedProperty) & 0xffffffffLL));
-    else // an older or foreign state without a seed: keep our own and store it again
+    else // a state without a seed: keep our own and store it again
         apvts.state.setProperty (kDriftSeedProperty, (juce::int64) driftSeed.load(), nullptr);
 }
 

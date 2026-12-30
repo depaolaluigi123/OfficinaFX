@@ -9,7 +9,7 @@ inline constexpr int kNumSets = 2; ///< 0 = Left / Mid, 1 = Right / Side
 /** Selectable numbers of bands: the choices of the `bands` parameter. Only append new ones. */
 inline constexpr int kNumCounts = 12;
 inline constexpr int kCounts[kNumCounts] = { 4, 5, 6, 7, 8, 10, 12, 15, 20, 24, 30, 31 };
-/** 30 bands: what the plugin had before `bands` existed, so that older sessions do not change. */
+/** 30 bands by default. */
 inline constexpr int kDefaultCountIndex = 10;
 
 /** Selectable ranges (+- dB): the choices of the `range` parameter. Only append new ones. */

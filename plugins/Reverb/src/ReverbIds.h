@@ -68,6 +68,8 @@ enum Algorithm
     kReverse,
     kGated,
     kNonLinear,
+    kBloom,
+    kVintageDigital,
     kNumAlgorithms
 };
 

@@ -30,7 +30,7 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
     presets.push_back ({ "Worn Tape Echo",
                          { { i::time, 420.0f }, { i::feedback, 58.0f }, { i::mix, 34.0f }, { i::hiPass, 140.0f },
                            { i::loPass, 4800.0f }, { i::character, (float) kTape }, { i::modRate, 0.6f },
-                           { i::modDepth, 0.5f } } });
+                           { i::modDepth, 0.5f }, { i::modOn, 1.0f } } });
 
     presets.push_back ({ "Rhythmic Taps",
                          { { i::engine, (float) kMultiTap }, { i::feedback, 30.0f }, { i::mix, 38.0f },
@@ -46,11 +46,37 @@ std::vector<core::FactoryPreset> makeFactoryPresets()
                            { i::bandTime (3), 190.0f }, { i::bandFeedback (1), 22.0f },
                            { i::bandFeedback (2), 38.0f }, { i::bandFeedback (3), 48.0f },
                            { i::bandCross (2), 60.0f }, { i::bandCross (3), 100.0f },
-                           { i::bandModDepth (3), 0.8f } } });
+                           { i::bandModDepth (3), 0.8f }, { i::modOn, 1.0f } } });
 
     presets.push_back ({ "Crushed Memory",
                          { { i::time, 260.0f }, { i::feedback, 62.0f }, { i::mix, 40.0f }, { i::hiPass, 300.0f },
                            { i::loPass, 3800.0f }, { i::character, (float) kLoFi }, { i::width, 120.0f } } });
+
+    presets.push_back ({ "Four Head Tape",
+                         { { i::engine, (float) kTapeEcho }, { i::time, 320.0f }, { i::feedback, 40.0f },
+                           { i::mix, 34.0f }, { i::hiPass, 120.0f }, { i::loPass, 6000.0f }, { i::modRate, 0.7f },
+                           { i::modDepth, 0.3f }, { i::modOn, 1.0f } } });
+
+    presets.push_back ({ "Magnetic Drum Echo",
+                         { { i::engine, (float) kDrumEcho }, { i::time, 300.0f }, { i::feedback, 45.0f },
+                           { i::mix, 36.0f }, { i::hiPass, 100.0f }, { i::width, 130.0f },
+                           { i::drumRecord, (float) kRecordShort }, // heads at 150, 300, 450 and 600 ms
+                           { i::headLevel (1), 100.0f }, { i::headLevel (2), 85.0f }, { i::headLevel (3), 70.0f },
+                           { i::headLevel (4), 55.0f }, { i::headPan (1), -60.0f }, { i::headPan (2), 60.0f },
+                           { i::headPan (3), -40.0f }, { i::headPan (4), 40.0f } } });
+
+    presets.push_back ({ "Diffuse Wash",
+                         { { i::engine, (float) kDiffuse }, { i::time, 520.0f }, { i::feedback, 62.0f },
+                           { i::mix, 38.0f }, { i::diffusion, 85.0f }, { i::hiPass, 160.0f }, { i::loPass, 7000.0f },
+                           { i::modRate, 0.4f }, { i::modDepth, 1.2f }, { i::width, 130.0f }, { i::modOn, 1.0f } } });
+
+    presets.push_back ({ "Bucket Brigade",
+                         { { i::time, 330.0f }, { i::feedback, 48.0f }, { i::mix, 32.0f }, { i::character, (float) kBbd },
+                           { i::modRate, 0.8f }, { i::modDepth, 0.4f }, { i::modOn, 1.0f } } });
+
+    presets.push_back ({ "Oil Can Wobble",
+                         { { i::engine, (float) kOilCan }, { i::time, 280.0f }, { i::feedback, 42.0f },
+                           { i::mix, 38.0f } } });
 
     (void) kEighth;
     return presets;

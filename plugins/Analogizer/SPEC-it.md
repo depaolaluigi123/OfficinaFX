@@ -9,7 +9,7 @@ Catena master "carattere analogico" governata da una sola manopola Intensity: ar
 Id in `src/AnalogizerIds.h`.
 
 - `active`: on/off [on]. Off è un null esatto (percorso dry ritardato della latenza).
-- `intensity`: 0..100 % [50], passo 1. Scala ogni stadio della catena (tabella sotto). Il 15 % è circa il suono della precedente catena fissa; il 100 % è decisamente colorato.
+- `intensity`: 0..100 % [50], passo 1. Scala ogni stadio della catena (tabella sotto). Il 15 % è leggero; il 100 % è decisamente colorato.
 - Più `mono` e il `bypass` dell'host.
 - Meter (non parametri): picchi di ingresso L/R, picchi di uscita L/R e due LED di attività (CH1/CH2) che si accendono quando l'effetto modifica quel canale di più di 0.1 dB nelle ultime ~20 ms.
 - Preset: Default (50 %), Subtle (15 %), Strong (75 %), Extreme (100 %).
@@ -66,9 +66,7 @@ Eseguiti a 44.1 e 96 kHz (`tests/analogizer_tests.cpp`):
 
 ## Limiti noti
 
-- Le sessioni salvate prima del controllo Intensity si aprono al 50 % e suonano più colorate della vecchia catena fissa; impostare il 15 % (preset Subtle) per un suono simile al precedente.
 - I LED mostrano la variazione su una finestra di 20 ms, quindi eventi molto brevi possono non accenderli.
 - L'effetto non è tarato per materiale molto sotto -40 dBFS o sopra 0 dBFS.
-- La latenza è maggiore rispetto al precedente sovracampionamento 2x.
 
 Testi GUI inglese/italiano. Licenza: GPLv3, codice originale da tecniche pubbliche.

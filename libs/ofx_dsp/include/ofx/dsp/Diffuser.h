@@ -52,6 +52,13 @@ public:
             stages[(size_t) i].delay = std::max (1, (int) std::lround (kBaseMs[(size_t) i] * 0.001 * fs * scale));
     }
 
+    /** Sets the length of one stage in samples (instead of setSize()). */
+    void setDelay (int stage, int samples) noexcept
+    {
+        auto& s = stages[(size_t) stage];
+        s.delay = std::clamp (samples, 1, s.mask);
+    }
+
     void setGain (double g) noexcept { gain = std::clamp (g, -0.95, 0.95); }
 
     double process (double x) noexcept

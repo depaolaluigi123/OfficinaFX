@@ -17,6 +17,8 @@ namespace ofx::gui
         picker.setFile (processor.getImpulseResponseFile());   // after restoring a state */
 class FilePicker : public juce::Component,
                    public juce::FileDragAndDropTarget,
+                   public juce::SettableTooltipClient,
+                   private juce::Timer,
                    private LanguageAware
 {
 public:
@@ -29,6 +31,27 @@ public:
     void setWildcard (const juce::String& wildcards) { wildcard = wildcards; }
 
     std::function<void (const juce::File&)> onFileChosen;
+
+    /** Restricts the picker to these extensions (without dot): chooser wildcard, drag and drop and a check after the
+        native dialog (a wrong file is not loaded and "File type not supported" shows for a moment). The tooltip then
+        shows the full path (the editor needs a juce::TooltipWindow). */
+    void setExtensions (const juce::StringArray& extensions);
+    /** Draws an "x" at the right while a file is set; clicking it empties the picker and calls onFileCleared. */
+    void setClearable (bool shouldBeClearable);
+    std::function<void()> onFileCleared;
+
+    /** Why the current file is not in use, shown next to its name. setFile() resets it. */
+    enum class Problem { None, Missing, Invalid };
+    void setProblem (Problem newProblem);
+
+    /** True if a file with this name can be picked. */
+    bool accepts (const juce::File& f) const;
+    /** What a choice in the dialog or a drop does: the file is taken and onFileChosen called, unless its type is wrong. */
+    void offerFile (const juce::File& f);
+    /** What the "x" does. */
+    void clearFile();
+    /** Area of the "x" (empty when it is not shown). */
+    juce::Rectangle<int> getClearArea() const;
 
     /** True for the audio extensions the default wildcard accepts. */
     static bool isAudioFile (const juce::File& f);
@@ -45,7 +68,12 @@ public:
 
 private:
     void languageChanged() override { repaint(); }
+    void timerCallback() override;
     void browse();
+
+    juce::StringArray extensions;
+    bool clearable = false, showUnsupported = false;
+    Problem problem = Problem::None;
 
     juce::Colour accent;
     juce::File file;

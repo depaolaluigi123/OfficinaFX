@@ -31,7 +31,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ReverbProcessor::createLayou
 
     layout.add (makeChoice (i::algorithm, "Algorithm",
                             { "Room", "Hall", "Chamber", "Plate", "Ambience", "Church", "Spring-like", "Reverse",
-                              "Gated", "Non-linear" },
+                              "Gated", "Non-linear", "Bloom", "Vintage Digital" },
                             kHall));
     layout.add (makeChoice (i::plateType, "Plate Type", { "Plate A", "Plate B", "Plate C", "Plate D" }, 1));
     layout.add (makeFloat (i::damper, "Damper", linearRange (0.0f, 100.0f, 1.0f), 20.0f, {}, 0, pct));

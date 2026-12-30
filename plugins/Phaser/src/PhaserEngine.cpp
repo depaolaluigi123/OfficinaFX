@@ -76,9 +76,24 @@ void Engine::stageGeometry (double fs, double minF, double maxF, int notches, do
     step = (L - 2.0 * d) / (double) notches;
 }
 
+double Engine::runNotches (Chan& c, double y, int notches) noexcept
+{
+    for (int k = 0; k < notches; ++k)
+        y = c.stage[(size_t) k].process (y);
+    return y;
+}
+
+double Engine::runClassic (Chan& c, double y, double a, int stages) noexcept
+{
+    for (int k = 0; k < stages; ++k)
+        y = c.ap[(size_t) k].process (y, a);
+    return y;
+}
+
 void Engine::prepare (double sampleRate)
 {
     fs = sampleRate;
+    fadeStep = 1.0 / (0.020 * fs);
     smooth = std::exp (-1.0 / (0.03 * fs));
     for (size_t c = 0; c < 2; ++c)
     {
@@ -104,6 +119,8 @@ void Engine::reset()
     {
         for (auto& s : ch.stage)
             s.reset();
+        for (auto& a : ch.ap)
+            a.z = 0.0;
         ch.pre.reset();
         ch.fbLine.reset();
         for (auto& d : ch.diffuser)
@@ -116,6 +133,7 @@ void Engine::reset()
         ch.sweep = 0.5;
     }
     hpLast = lpLast = -1.0;
+    fade = -1.0;
     firstBlock = true;
 }
 
@@ -139,8 +157,11 @@ void Engine::updateStages (Chan& c, const Params& p, double s) noexcept
 void Engine::process (const Params& p, const dsp::HostTempo& tempo, float* left, float* right, int numSamples,
                       BlockMeters& meters)
 {
+    const Chain wanted { p.classic, std::clamp (p.stages, 2, kMaxStages) };
     if (firstBlock)
     {
+        now = wanted;
+        fade = -1.0;
         mixSm = p.mix;
         gainSm = p.gain;
         firstBlock = false;
@@ -190,6 +211,27 @@ void Engine::process (const Params& p, const dsp::HostTempo& tempo, float* left,
         meters.inPeak[0] = std::max (meters.inPeak[0], std::abs (in[0]));
         meters.inPeak[1] = std::max (meters.inPeak[1], std::abs (in[1]));
 
+        // a change of structure or of the number of stages is cross faded
+        if (fade < 0.0 && (wanted.classic != now.classic || (wanted.classic && wanted.stages != now.stages)))
+        {
+            next = wanted;
+            fade = 0.0;
+            for (auto& ch : chan)
+            {
+                if (next.classic)
+                    for (int k = now.classic ? now.stages : 0; k < kMaxStages; ++k)
+                        ch.ap[(size_t) k].z = 0.0;
+                else
+                {
+                    for (auto& s : ch.stage)
+                        s.reset();
+                    updateStages (ch, p, ch.sweep);
+                }
+            }
+        }
+        const bool useNotches = ! now.classic || (fade >= 0.0 && ! next.classic);
+        const bool useClassic = now.classic || (fade >= 0.0 && next.classic);
+
         mixSm = mixTarget + smooth * (mixSm - mixTarget);
         gainSm = gainTarget + smooth * (gainSm - gainTarget);
 
@@ -204,7 +246,7 @@ void Engine::process (const Params& p, const dsp::HostTempo& tempo, float* left,
                 const double l = ch.lfo.next();
                 ch.sweep = 0.5 + 0.5 * p.depth * l;
             }
-            if (i % kControlInterval == 0)
+            if (useNotches && i % kControlInterval == 0)
                 updateStages (ch, p, ch.sweep);
 
             // pre-delay (read before write: exactly preSamples)
@@ -223,8 +265,30 @@ void Engine::process (const Params& p, const dsp::HostTempo& tempo, float* left,
             }
 
             double y = x + ch.fbPrev;
-            for (int k = 0; k < p.notches; ++k)
-                y = ch.stage[(size_t) k].process (y);
+            // classic: the corner all stages share moves between the two ends of the range
+            const double a = useClassic ? AllPass1::coefficient (fs, p.minFreq * std::pow (p.maxFreq / p.minFreq, ch.sweep)) : 0.0;
+            if (fade < 0.0)
+                y = now.classic ? runClassic (ch, y, a, now.stages) : runNotches (ch, y, p.notches);
+            else if (now.classic && next.classic)
+            {
+                // two taps of the same chain
+                double from = y, to = y;
+                for (int k = 0; k < std::max (now.stages, next.stages); ++k)
+                {
+                    y = ch.ap[(size_t) k].process (y, a);
+                    if (k == now.stages - 1)
+                        from = y;
+                    if (k == next.stages - 1)
+                        to = y;
+                }
+                y = from + fade * (to - from);
+            }
+            else
+            {
+                const double from = now.classic ? runClassic (ch, y, a, now.stages) : runNotches (ch, y, p.notches);
+                const double to = next.classic ? runClassic (ch, y, a, next.stages) : runNotches (ch, y, p.notches);
+                y = from + fade * (to - from);
+            }
 
             // feedback path: delay -> diffusion -> filters -> gain -> dc block -> limiter
             double f = y;
@@ -257,6 +321,11 @@ void Engine::process (const Params& p, const dsp::HostTempo& tempo, float* left,
                 o = 0.0;
             }
             out[c] = o;
+        }
+        if (fade >= 0.0 && (fade += fadeStep) >= 1.0)
+        {
+            now = next;
+            fade = -1.0;
         }
         if (p.mono)
             out[0] = out[1] = 0.5 * (out[0] + out[1]);

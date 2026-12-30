@@ -429,3 +429,32 @@ OFX_TEST (logo_parses_and_renders)
         OFX_CHECK (! logo->getBounds().isEmpty());
     OFX_CHECK (renderLogoImage (64).getPixelAt (32, 32).getAlpha() > 0);
 }
+
+OFX_TEST (file_picker_extensions_and_clear)
+{
+    ofx::gui::FilePicker picker;
+    picker.setBounds (0, 0, 300, 24);
+    picker.setExtensions ({ "nam" });
+    picker.setClearable (true);
+    int chosen = 0, cleared = 0;
+    picker.onFileChosen = [&] (const juce::File&) { ++chosen; };
+    picker.onFileCleared = [&] { ++cleared; };
+
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    const auto model = folder.getChildFile ("a.NAM"), wrong = folder.getChildFile ("a.wav");
+    OFX_CHECK (picker.accepts (model) && ! picker.accepts (wrong));
+    OFX_CHECK (picker.getClearArea().isEmpty());
+
+    picker.offerFile (wrong);
+    OFX_CHECK (chosen == 0 && picker.getFile() == juce::File());
+    OFX_CHECK (picker.getDisplayText() == ofx::tr ("gui.fileUnsupported"));
+
+    picker.offerFile (model);
+    OFX_CHECK (chosen == 1 && picker.getFile() == model && picker.getTooltip() == model.getFullPathName());
+    OFX_CHECK (! picker.getClearArea().isEmpty());
+    picker.setProblem (ofx::gui::FilePicker::Problem::Missing);
+    OFX_CHECK (picker.getDisplayText().contains (ofx::tr ("gui.fileMissing")));
+
+    picker.clearFile();
+    OFX_CHECK (cleared == 1 && picker.getFile() == juce::File() && picker.getDisplayText() == ofx::tr ("gui.noFile"));
+}

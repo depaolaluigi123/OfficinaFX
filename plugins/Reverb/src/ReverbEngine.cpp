@@ -95,6 +95,8 @@ namespace
         /* Reverse   */ { 11.0, 1.8, 1.00, 0.70, 0.80, 0.68, 1.00, 0.0, 0.0, 1.0, 1 },
         /* Gated     */ { 9.0, 1.6, 1.00, 0.75, 0.80, 0.70, 1.00, 0.0, 0.0, 1.0, 2 },
         /* NonLinear */ { 10.0, 1.7, 1.00, 0.70, 0.80, 0.68, 1.00, 0.0, 0.0, 1.0, 3 },
+        /* Bloom     */ { 34.0, 6.0, 1.15, 0.55, 1.10, 0.72, 1.20, 0.0, 0.0, 1.0, 0 },
+        /* Vintage   */ { 24.0, 3.5, 1.00, 0.70, 2.20, 0.55, 0.70, 0.0, 0.0, 1.0, 0 },
     };
 } // namespace
 
@@ -252,6 +254,13 @@ void ReverbEngine::prepare (double sampleRate, int maxBlock)
     for (int s = 0; s < 6; ++s)
         springs[(size_t) s].delay.prepare ((int) std::ceil (0.35 * fs));
 
+    for (int c = 0; c < 2; ++c)
+    {
+        bloom[(size_t) c].prepare (fs, c == 0 ? 0x1f2e3d4cu : 0x7a6b5c4du);
+        convIn[(size_t) c].prepare (fs);
+        convOut[(size_t) c].prepare (fs);
+    }
+
     prepared = true;
     firstBlock = true;
     activeAlgo = -1;
@@ -278,6 +287,12 @@ void ReverbEngine::clearTailState() noexcept
         s.lp.reset();
         s.hp.reset();
         s.last = 0.0;
+    }
+    for (int c = 0; c < 2; ++c)
+    {
+        bloom[(size_t) c].reset();
+        convIn[(size_t) c].reset();
+        convOut[(size_t) c].reset();
     }
     dcL = detail::OneZeroHp { 0.0, 0.0, dcL.r };
     dcR = detail::OneZeroHp { 0.0, 0.0, dcR.r };
@@ -840,6 +855,10 @@ void ReverbEngine::process (float* l, float* r, int n, const Params& p, BlockMet
         const double analogAmp = std::pow (10.0, (-90.0 + 32.0 * sAnalog.v) / 20.0);
         const double inGainFreeze = freezeIn;
         const double driveK = 1.0 + 5.0 * sDrive.v;
+        const bool blooming = alg == kBloom, vintage = alg == kVintageDigital;
+        if (blooming)
+            for (auto& b : bloom)
+                b.setWindow (ofx::dsp::BloomFir::window (decayEff));
         const bool driveOn = sDrive.v > 0.002;
 
         for (int s = 0; s < cnt; ++s)
@@ -915,6 +934,16 @@ void ReverbEngine::process (float* l, float* r, int n, const Params& p, BlockMet
             }
             aL = dcL.process (aL);
             aR = dcR.process (aR);
+            if (blooming)
+            {
+                aL = bloom[0].process (aL);
+                aR = bloom[1].process (aR);
+            }
+            else if (vintage)
+            {
+                aL = convIn[0].process (aL);
+                aR = convIn[1].process (aR);
+            }
 
             double tailL = 0.0, tailR = 0.0;
             double directL = 0.0, directR = 0.0;
@@ -996,6 +1025,12 @@ void ReverbEngine::process (float* l, float* r, int n, const Params& p, BlockMet
                     tailL = 0.62 * directL + 1.06 * tailL;
                     tailR = 0.62 * directR + 1.06 * tailR;
                 }
+            }
+
+            if (vintage)
+            {
+                tailL = convOut[0].process (tailL);
+                tailR = convOut[1].process (tailR);
             }
 
             const double shape = shapeGain();

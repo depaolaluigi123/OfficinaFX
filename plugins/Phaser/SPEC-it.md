@@ -2,7 +2,7 @@
 
 # Officina Phaser (`Opha`, Fx|Modulation)
 
-Un phaser composto da 2..24 stadi passa-tutto del secondo ordine, miscelati al segnale dry in modo che ogni stadio
+Un phaser composto da 2..8 stadi passa-tutto classici del primo ordine oppure da 2..24 del secondo (vedi Struttura), questi ultimi miscelati al segnale dry in modo che ogni stadio
 produca un notch, con una rete di feedback (ritardo, diffusione, filtri). Stereo, con i parametri comuni `mono` e
 `bypass`. DSP originale con tecniche pubbliche.
 
@@ -11,6 +11,8 @@ produca un notch, con una rete di feedback (ritardo, diffusione, filtri). Stereo
 | ID | Intervallo | Default | Note |
 |---|---|---|---|
 | `notches` | 2 .. 24 | 6 | numero di stadi passa-tutto = numero di notch |
+| `structure` | Stadi, Avvallamenti | Stadi (nuova istanza) | Stadi: `stages` passa-tutto del primo ordine; Avvallamenti: `notches` del secondo |
+| `stages` | 2, 4, 6, 8 | 4 | usato con Stadi: N stadi danno N/2 avvallamenti, come si contano nei pedali classici |
 | `minFreq`, `maxFreq` | 20 Hz .. 10 kHz, 100 Hz .. 20 kHz | 200 Hz, 4 kHz | intervallo dello sweep (maxFreq è tenuto ad almeno 1,5 x minFreq) |
 | `rate` / `sync` | 0,01 .. 20 Hz / Off + 1/64 .. 8 battute | 0,4 Hz / Off | tempo dell'host, 120 BPM se manca |
 | `waveform` | Sine, Triangle, Saw up, Saw down, Square, Smooth random | Sine | |
@@ -53,3 +55,16 @@ l'intervallo e (fino a 6 stadi) vicino ai centri nominali, da 2 a 24 stadi; Wet 
 estremo con ogni forma d'onda resta limitato; ritardo del feedback e pre-delay spostano eco / segnale del tempo
 impostato; pause congela lo sweep; periodo del sync a 120 e 75 BPM da playhead simulato; fase stereo; polarità del
 feedback e taglio dei bassi; id; preset; controlli condivisi.
+
+## Struttura: stadi o avvallamenti
+
+Lo switch dell'editor mostra solo il controllo del lato scelto. Con Avvallamenti il motore è quello descritto sopra, bit
+per bit. Con Stadi la catena è di 2..8 passa-tutto del primo ordine con una frequenza d'angolo comune che si muove da
+`minFreq` a `maxFreq` (in modo geometrico, secondo `depth`); gli avvallamenti stanno dove la fase sommata
+`-2 N atan(f / fc)` (con la deformazione in frequenza) è un multiplo dispari di 180 gradi. Rete di feedback, stereo,
+pre delay, modo uscita e mix valgono in entrambi; il cambio di struttura o di numero di stadi è in dissolvenza di 20 ms.
+Stati e preset utente salvati senza `structure` si caricano come Avvallamenti (default dichiarato); una nuova istanza e il
+preset Default sono Stadi, 4. Gli altri preset di fabbrica restano su Avvallamenti.
+
+Test della struttura: 1/2/3/4 avvallamenti con 2/4/6/8 stadi, stabilità a +-99 % di feedback, struttura predefinita e preset di fabbrica,
+nessun click.

@@ -9,6 +9,10 @@ Framework: JUCE **7.0.12** (ultima versione GPLv3), scaricato da CMake con Fetch
 1. Nessun codice, grafica, testo, preset, IR o nome di prodotto di terzi. Il DSP si scrive da zero
    usando tecniche pubbliche (filtri RBJ "Audio EQ Cookbook", compressori feed-forward in dominio log,
    ecc.). Nessun nome di marchio nel codice, nei commenti, nei nomi dei file o nel README.
+   Un'eccezione: si possono usare librerie con licenza compatibile con la GPLv3 dove un formato di file le richiede. Oggi
+   si tratta della riproduzione dei modelli neurali `.nam` (NeuralAmpModelerCore, MIT, con nlohmann/json, MIT, ed Eigen,
+   MPL-2.0); i loro avvisi sono in `THIRD_PARTY_NOTICES.txt` e non viene distribuito alcun modello né risposta
+   all'impulso. Il formato e la libreria NAM sono l'unico nome di terzi che compare, come attribuzione.
 2. Un solo sorgente per tutte le piattaforme (Windows, Linux, macOS; x86/x64/arm64). Nessun codice
    specifico di piattaforma fuori da JUCE. Nessuna intrinsics SIMD scritta a mano.
 3. Ogni plugin è **stereo 2-in/2-out** (più un bus sidechain stereo opzionale dove serve) con un parametro
@@ -18,6 +22,12 @@ Framework: JUCE **7.0.12** (ultima versione GPLv3), scaricato da CMake con Fetch
 5. Thread audio: niente allocazioni, lock, I/O o log in `processBlock`. Tutto pre-allocato in `prepareToPlay`.
 6. Robustezza: flush dei denormali (`juce::ScopedNoDenormals`), stato dei filtri in `double`,
    protezione da NaN/Inf (se un'uscita non è finita, reset dello stato DSP e silenzio per quel blocco).
+7. Nessuna retrocompatibilità: ogni plugin, e ogni effetto dentro Rig Chain, si considera pubblicato per la prima
+   volta. Ordine, scale e valori predefiniti dei parametri sono quelli più sensati oggi, e il valore predefinito
+   dichiarato di un parametro è quello di un'istanza nuova. Niente versioni dello stato, conversioni di sessioni o preset
+   precedenti, né note che ne parlano. L'unica eccezione è una protezione che non deriva da versioni
+   precedenti: Preamp tiene il proprio numero casuale quando in uno stato manca. La regola cambia solo
+   per decisione dell'autore, per esempio dopo una pubblicazione.
 
 ## Lingue (inglese predefinito, italiano)
 - **Plugin:** un solo binario con selettore lingua nel menu dell'header (English / Italiano).
@@ -44,6 +54,7 @@ libs/
   ofx_dsp/                # DSP (header + .cpp), test in libs/ofx_dsp/tests
   ofx_core/               # base processor, parametri, mono, preset manager, meter atomici, traduzioni
   ofx_gui/                # LookAndFeel della suite, knob, meter, header, grafici; test in libs/ofx_gui/tests
+  ofx_rig/                # in comune tra i plugin per chitarra e basso (vedi sotto); test in libs/ofx_rig/tests
   ofx_test/               # harness di test condiviso (helper header-only + main), vedi "Test"
 plugins/
   <NomePlugin>/           # una cartella per plugin, con SPEC.md / SPEC-it.md
@@ -62,17 +73,31 @@ docs/
 - `GainComputer`: soglia, ratio, knee morbido, in dB (formula standard a curva quadratica nel knee).
 - `Ballistics`: smoothing del guadagno in dB con attacco/rilascio separati e rilascio
   program-dependent opzionale.
+- `Diffuser`: catena di filtri all-pass che sparpaglia il suono nel tempo (delay Diffuse); testato in
+  `libs/ofx_dsp/tests/reverb_tests.cpp`.
+- `DelayBlocks.h`: blocchi comuni a Delay e Rig Chain (stadi BBD e LoFi, lettura al contrario, lunghezze di diffusione).
+- `ReverbBlocks.h`: blocchi comuni a Reverb e `ofx_rig` per gli algoritmi Bloom e Vintage Digital.
 - Utility: `dbToGain`, `gainToDb` (con pavimento a -200 dB), costanti.
 
 ## Pronti ma non ancora usati
 Questi componenti condivisi sono completi, ma oggi nessun plugin li usa. Sono tenuti apposta:
 un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
 - `ofx/dsp/OnePole.h`: passa-basso a un polo, come smoother (`setTimeMs`) o come filtro (`setCutoff`).
-- `ofx/dsp/Diffuser.h`: catena di filtri all-pass che sparpaglia il suono nel tempo (diffusione per riverberi);
-  testato in `libs/ofx_dsp/tests/reverb_tests.cpp`.
 - `ofx/gui/GainReductionMeter.h`: barra che mostra quanti dB toglie un compressore; testato in
   `libs/ofx_gui/tests/gui_component_tests.cpp`.
 - `ofx/gui/XYPad.h`: riquadro in cui si trascina un punto su due assi; testato in `libs/ofx_gui/tests/gui_component_tests.cpp`.
+
+## ofx_rig (plugin per chitarra e basso: Neural Amp, Rig Chain)
+Si collega con `LINK ofx_rig` in `ofx_add_plugin`.
+- `NamSlot`: un modello `.nam` come processore stereo. Caricamento in background su un unico thread condiviso, scambio
+  senza lock con dissolvenze di 10 ms, livello portato a -18 dB quando il file dichiara il proprio loudness,
+  ricampionamento alla frequenza del modello (con latenza costante) e una delle due istanze ferma mentre gli ingressi
+  sono identici. `NamEngine` è un modello mono ed è l'unico codice che vede la libreria dei modelli.
+- `IrSlot`: lo stesso per le risposte all'impulso (fino a 1 s), normalizzate in energia, senza latenza.
+- `ToneStack`, `KnobLaws` (manopole 0..10), `GuitarReverb` (molle, stanza, piastra, sala), `StreamResampler`.
+- La libreria dei modelli ed Eigen sono scaricati da CMake, fissati a un commit, e compilati in `ofx_nam`. Le opzioni di
+  cache `OFX_NAM_DIR` e `OFX_EIGEN_DIR` indicano invece sorgenti già presenti. Con `OFX_ONLY`, CMake configura
+  `ofx_rig` (e scarica le due librerie) solo se uno dei plugin scelti lo collega.
 
 ## ofx_core
 - `OfxProcessor` (deriva da `juce::AudioProcessor`): gestisce bus (main stereo, sidechain opzionale),
@@ -95,7 +120,9 @@ un nuovo plugin che ne ha bisogno può includerli invece di riscriverli.
 - Header comune: nome suite + nome plugin a sinistra, selettore preset (◀ nome ▶, salva), casella **Mono**,
   pulsante di bypass, menu (info, licenza GPLv3).
 - Meter verticali a segmenti continui (non LED), riduzione di guadagno dall'alto verso il basso.
-- Finestra ridimensionabile in proporzione (scala 75%–200%).
+- Finestra ridimensionabile in proporzione (scala 75%–200%). Un editor che da più largo può mostrare di più passa
+  `maxBaseWidth` a `OfxEditorBase`: le proporzioni sono allora libere, la scala è quella che fa stare entrambi i lati e
+  `layoutWidthChanged()` comunica la larghezza da disporre. Lo usa solo Rig Chain (più posti dei pedali in vista).
 
 ## Test
 - Ogni plugin tiene i suoi test in `plugins/<Nome>/tests/*.cpp` (ogni file entra nell'unico eseguibile
@@ -177,8 +204,12 @@ Argomenti opzionali: `SOURCES` (file extra), `LINK` (librerie extra), `TEST_RATE
 (default spento: il plugin dichiara `acceptsMidi() == false`). Un plugin che usa il MIDI passa `MIDI_INPUT`, fa override di
 `acceptsMidi()` restituendo true e dell'hook protetto `OfxProcessor::processMidi (const juce::MidiBuffer&)`, eseguito sul
 thread audio all'inizio di ogni blocco (anche in bypass), prima di `processDsp()`.
+Un plugin che invia MIDI passa `MIDI_OUTPUT`, fa override di `producesMidi()` restituendo true e di
+`OfxProcessor::writeMidi (juce::MidiBuffer&, int numSamples, bool bypassed)`, eseguito alla fine di ogni blocco (anche in
+bypass: chiude le note ancora accese e non invia altro). Il flag `INSTRUMENT` presenta il plugin come strumento e
+implica `MIDI_INPUT`. `plugin_check` suona un accordo agli strumenti invece di inviare loro del rumore.
 
-**3. Parametri** (`src/MyFxIds.h` per gli id stringa: sono salvati nelle sessioni, non rinominarli mai):
+**3. Parametri** (`src/MyFxIds.h` per gli id stringa: sono salvati nelle sessioni; fino alla prima pubblicazione possono ancora cambiare, vedi regola 7):
 ```cpp
 juce::AudioProcessor::BusesProperties makeBuses();          // stereo in/out (+ eventuale bus sidechain)
 APVTS::ParameterLayout layout;

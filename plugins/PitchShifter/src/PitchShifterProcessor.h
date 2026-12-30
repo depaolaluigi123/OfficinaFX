@@ -2,6 +2,7 @@
 
 #include "PitchShifterIds.h"
 #include "PvShifter.h"
+#include "ScaleFollower.h"
 
 #include <ofx/core/OfxProcessor.h>
 #include <ofx/core/PresetManager.h>
@@ -25,6 +26,9 @@ public:
 
     /** Message thread only (editor timer): applies a latency change requested from another thread. */
     void applyPendingLatency();
+
+    /** The interval (semitones, without cents) that is sounding: 0 = the Shift knob, 1..6 = the voices. */
+    int getSoundingInterval (int slot) const noexcept { return sounding[(size_t) slot].load(); }
 
 protected:
     void prepareDsp (double sampleRate, int maxBlockSize) override;
@@ -79,6 +83,13 @@ private:
     std::array<dsp::FractionalDelay, 2> dryLine;
     float directL = 0, directR = 0, mixSm = 0, outSm = 1;
     double dryDelaySm = 0.0;
+
+    std::atomic<float>* pFollow = nullptr; std::atomic<float>* pKey = nullptr; std::atomic<float>* pScale = nullptr;
+    NoteTracker tracker;
+    std::array<Glide, 1 + ids::kVoices> glide; // 0 = Shift, then the voices
+    std::array<std::atomic<int>, 1 + ids::kVoices> sounding {};
+    bool following = false, snapGlide = true;
+    int ctl = 0;
 
     core::PresetManager presets;
 };

@@ -23,10 +23,6 @@ Graphic equaliser with 4 to 31 bands and editable frequencies. VST3, plugin code
 
 The box under each fader shows the frequency: drag it, use the wheel or right click to type a value; double click goes back to the default. `Default freq.` does it for all the bands. Choosing the number of bands in the editor also restores the default frequencies and puts the new faders on the curve drawn by the old ones. Changing `bands` from the host (automation) only changes the layout, and custom frequencies stay.
 
-## Compatibility
-
-Sessions and presets saved before `bands` existed open with 30 bands at the ISO frequencies and sound the same. The gain range of the bands was +-18 dB and is now +-48 dB: host automation written earlier for the band gains is stored by the host as a fraction of the range and must be rewritten. The same is true for automation of `range`, which had two choices.
-
 ## Implementation notes
 
 - Each active band is a peaking biquad (double precision, transposed direct form II). Bands at 0 dB are skipped and their state cleared, so a flat setting (all bands 0, scale or gains zero, filters off, output 0 dB) is a bit-exact null.
@@ -41,4 +37,4 @@ Peaking filters use the shared analogue-matched biquad design (`ofx/dsp/EqKit.h`
 
 ## Tests
 
-Shared checks at 44.1 and 96 kHz, plus: flat setting is a bit-exact null in every link and Q mode, band response against the analytic curve, adjacent bands at +6 dB with Proportional Q have a combined ripple of at most 2 dB between centres (every adjacent pair of every band count, and a full row of 30 bands up to 8 kHz), Proportional Q narrows with gain while Constant Q does not, routing of the sets in Linked, L/R and M/S, every range, scale and output gain, few bands and custom frequencies against the analytic curve, change of the band count keeping the curve, sessions without `bands`, flatten, high-pass / low-pass corner frequencies, click-free changes, zero latency.
+Shared checks at 44.1 and 96 kHz, plus: flat setting is a bit-exact null in every link and Q mode, band response against the analytic curve, adjacent bands at +6 dB with Proportional Q have a combined ripple of at most 2 dB between centres (every adjacent pair of every band count, and a full row of 30 bands up to 8 kHz), Proportional Q narrows with gain while Constant Q does not, routing of the sets in Linked, L/R and M/S, every range, scale and output gain, few bands and custom frequencies against the analytic curve, change of the band count keeping the curve, flatten, high-pass / low-pass corner frequencies, click-free changes, zero latency.

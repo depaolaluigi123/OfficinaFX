@@ -41,14 +41,21 @@ private:
 
     DelayProcessor& proc;
     gui::OfxHeaderBar header;
-    gui::OfxPanel delayPanel, tonePanel, stereoPanel, echoPanel, tapPanel, bandPanel;
+    gui::OfxPanel delayPanel, tonePanel, stereoPanel, echoPanel, tapPanel, bandPanel, machinePanel;
     gui::OfxMeter inMeter, outMeter, duckMeter;
     EchoView echoView;
     TapTimeline timeline;
+    MachineView machineView;
     TextActionButton tapButton;
     std::vector<std::unique_ptr<juce::Component>> controls;
-    std::vector<juce::Component*> pages[3];
+    std::vector<juce::Component*> pages[4];
     int currentPage = -1;
+    juce::Component* reverseToggle = nullptr;
+    juce::Component* characterChoice = nullptr;
+    juce::Component* diffusionKnob = nullptr;
+    std::array<juce::Component*, kNumHeads> headToggles {};
+    std::vector<juce::Component*> headControls; ///< volume and pan of the heads (and the record head), beside the machine
+    std::vector<juce::Component*> modKnobs;     ///< dimmed while the modulation is off
     std::vector<double> tapHistory;
 };
 } // namespace ofx::delay

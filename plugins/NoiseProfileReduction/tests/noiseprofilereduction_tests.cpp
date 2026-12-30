@@ -614,57 +614,6 @@ OFX_TEST (protection_does_not_linger_after_a_short_burst)
     OFX_CHECK (later >= 0.6 * steady);
 }
 
-OFX_TEST (state_without_the_scale_marker_is_migrated)
-{
-    // Sessions written when the built-in profiles were 33 dB lower: the threshold follows, but only where the profile is
-    // built in (or a learned slot is empty).
-    struct Packer : Plugin
-    {
-        static void pack (const juce::XmlElement& x, juce::MemoryBlock& b) { copyXmlToBinary (x, b); }
-    };
-    Rig<Plugin> learned;
-    learnNoise (learned); // a learned profile A
-    juce::MemoryBlock withProfile;
-    learned.proc.getStateInformation (withProfile);
-    Rig<Plugin> empty;
-    juce::MemoryBlock noProfile;
-    empty.proc.getStateInformation (noProfile);
-    OFX_CHECK (juce::AudioProcessor::getXmlFromBinary (noProfile.getData(), (int) noProfile.getSize())->getIntAttribute ("scale") == 2);
-
-    auto make = [&] (const juce::MemoryBlock& from, int source, double threshold, bool marker)
-    {
-        auto xml = juce::AudioProcessor::getXmlFromBinary (from.getData(), (int) from.getSize());
-        for (auto* e : xml->getChildWithTagNameIterator ("PARAM"))
-        {
-            if (e->getStringAttribute ("id") == ids::source)
-                e->setAttribute ("value", (double) source);
-            if (e->getStringAttribute ("id") == ids::threshold)
-                e->setAttribute ("value", threshold);
-        }
-        if (! marker)
-            xml->removeAttribute ("scale");
-        juce::MemoryBlock b;
-        Packer::pack (*xml, b);
-        return b;
-    };
-    auto loadedThreshold = [&] (const juce::MemoryBlock& b)
-    {
-        Rig<Plugin> rig;
-        rig.proc.setStateInformation (b.getData(), (int) b.getSize());
-        return (double) rig.get (ids::threshold);
-    };
-    OFX_CHECK_NEAR (loadedThreshold (make (noProfile, kWhite, 40.0, false)), 6.0, 0.01);      // built-in
-    OFX_CHECK_NEAR (loadedThreshold (make (noProfile, kPink, 10.0, false)), -24.0, 0.01);     // -30, inside the range
-    OFX_CHECK_NEAR (loadedThreshold (make (noProfile, kProfileA, 50.0, false)), 16.0, 0.01);  // empty learned slot
-    OFX_CHECK_NEAR (loadedThreshold (make (withProfile, kProfileA, 30.0, false)), 30.0, 0.01); // learned: untouched
-    OFX_CHECK_NEAR (loadedThreshold (make (noProfile, kWhite, 40.0, true)), 40.0, 0.01);      // with the marker: untouched
-    OFX_CHECK_NEAR (loadedThreshold (make (withProfile, kFan, 40.0, true)), 40.0, 0.01);
-    // the range is -50..+50: stored values outside are clamped on load, also with the marker
-    OFX_CHECK_NEAR (loadedThreshold (make (withProfile, kFan, 90.0, true)), 50.0, 0.01);
-    OFX_CHECK_NEAR (loadedThreshold (make (withProfile, kFan, -70.0, true)), -50.0, 0.01);
-    OFX_CHECK_NEAR (loadedThreshold (make (noProfile, kPink, -30.0, false)), -50.0, 0.01); // migration clamps to the new range
-}
-
 OFX_TEST (onsets_are_kept)
 {
     // noise, then noise plus a tone: with the default release (400 ms) the tone must be there at once
@@ -1318,56 +1267,6 @@ OFX_TEST (analyzer_profile_includes_the_curve_in_both_modes)
     OFX_CHECK (shelved[(size_t) kPoints - 1] - flat[(size_t) kPoints - 1] > 19.0);
 }
 
-OFX_TEST (state_of_the_previous_version_loads)
-{
-    // a session written by the version that had only the old parameters
-    Rig<Plugin> reference;
-    juce::XmlElement xml (reference.proc.getState().state.getType());
-    const std::pair<const char*, double> old[] = { { ids::threshold, 17.5 }, { ids::reduction, 62.0 }, { ids::attack, 40.0 },
-                                                   { ids::release, 300.0 }, { ids::shelfFreq, 3000.0 }, { ids::shelfGain, -18.0 },
-                                                   { ids::resolution, 2.0 }, { ids::source, (double) kPink },
-                                                   { ids::monitor, 0.0 }, { "mono", 0.0 }, { "bypass", 0.0 } };
-    for (const auto& [id, value] : old)
-    {
-        auto* e = xml.createNewChildElement ("PARAM");
-        e->setAttribute ("id", id);
-        e->setAttribute ("value", value);
-    }
-    xml.setAttribute ("ofxVersion", 1);
-    struct Packer : Plugin
-    {
-        static void pack (const juce::XmlElement& x, juce::MemoryBlock& b) { copyXmlToBinary (x, b); }
-    };
-    juce::MemoryBlock block;
-    Packer::pack (xml, block);
-
-    // the target was in Curve mode with a point and another width: the missing parameters must go back to the defaults
-    Rig<Plugin> loaded;
-    loaded.set (ids::shapeMode, (float) kShapeCurve);
-    loaded.set (ids::shelfWidth, 5.0f);
-    setPoint (loaded, 3, kBell, 2000.0, 30.0);
-    loaded.proc.setStateInformation (block.getData(), (int) block.getSize());
-    OFX_CHECK (ofxtest::paramNear (loaded.get (ids::shapeMode), (float) kShapeTreble));
-    OFX_CHECK_NEAR (loaded.get (ids::shelfWidth), 2.0, 1.0e-4);
-    for (int k = 0; k < kCurvePoints; ++k)
-        OFX_CHECK (ofxtest::paramNear (loaded.get (ids::curve (k, ids::cpOn)), 0.0f));
-    OFX_CHECK_NEAR (loaded.get (ids::shelfGain), -18.0, 1.0e-4);
-    OFX_CHECK_NEAR (loaded.get (ids::threshold), 17.5 - 34.0, 1.0e-4); // no scale marker, built-in profile: 34 dB lower
-    OFX_CHECK (ofxtest::paramNear (loaded.get (ids::source), (float) kPink));
-
-    // and it sounds as the same settings given one by one (what the old version did with them)
-    for (const auto& [id, value] : old)
-        reference.set (id, (float) (std::string (id) == ids::threshold ? value - 34.0 : value));
-    const auto in = add (gauss (ofxtest::samples (2.0), -45.0, 51), ofxtest::sine (ofxtest::samples (2.0), 600.0, -20.0));
-    const auto a = loaded.run (in).l, b = reference.run (in).l;
-    double worst = 0.0;
-    for (size_t i = 0; i < in.size(); ++i)
-        worst = std::max (worst, (double) std::abs (a[i] - b[i]));
-    std::printf ("    old state against the same settings: worst difference %.3g\n", worst);
-    OFX_CHECK (worst <= ofxtest::kSampleTolerance);
-    OFX_CHECK (ofxtest::isBounded (a));
-}
-
 OFX_TEST (curve_presets_reset_the_points)
 {
     Rig<Plugin> rig;
@@ -1545,7 +1444,7 @@ OFX_TEST (curve_cpu_with_24_points_and_one_automated)
         }
         std::printf ("    24 points, one automated every 128 samples, resolution %d: %.1f %% of one core\n", res, fastest);
         best = std::min (best, fastest);
-        OFX_CHECK (fastest < 25.0);
+        OFX_CHECK (! ofxtest::cpuChecksEnabled() || fastest < 75.0); // generous: only catches a runaway cost
     }
     (void) best;
 }

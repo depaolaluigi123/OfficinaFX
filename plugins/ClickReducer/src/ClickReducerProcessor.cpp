@@ -83,16 +83,6 @@ EngineParams ClickReducerProcessor::readParams() const
     return e;
 }
 
-void ClickReducerProcessor::setStateInformation (const void* data, int sizeInBytes)
-{
-    // States saved before the double-pass switches existed do not carry them: they must load as off, also when the
-    // instance had them on before.
-    for (auto* id : { ids::popDouble, ids::clickDouble, ids::crackleDouble })
-        if (auto* prm = apvts.getParameter (id))
-            prm->setValueNotifyingHost (0.0f);
-    OfxProcessor::setStateInformation (data, sizeInBytes);
-}
-
 // Next graph column of channel c with both stages merged: the first stage gives input, levels, thresholds; the
 // second one (40 ms later in real time, same time axis) the output; counts and removed peaks add up.
 bool ClickReducerProcessor::takeMerged (int c, Column& a) noexcept

@@ -20,6 +20,9 @@ inline constexpr const char* directDelay = "directDelay";
 inline constexpr const char* animation = "animation";
 inline constexpr const char* link = "link";
 inline constexpr const char* outGain = "outGain";
+inline constexpr const char* followScale = "followScale";
+inline constexpr const char* scaleKey = "scaleKey";
+inline constexpr const char* scaleType = "scaleType";
 
 inline constexpr int kVoices = 6;
 enum VoiceField { vOn = 0, vLevel, vPan, vDelay, vPitch, vCents, vFormant, kVoiceFields };

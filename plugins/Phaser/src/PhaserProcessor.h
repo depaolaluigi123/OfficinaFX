@@ -32,7 +32,7 @@ private:
 
     Engine engine;
     std::atomic<float> *notchesP, *minP, *maxP, *rateP, *syncP, *waveP, *depthP, *fbP, *invP, *fbDelayP, *fbDecayP,
-        *fbDensityP, *lowCutP, *highCutP, *stereoP, *preP, *wetModeP, *mixP, *gainP, *pauseP, *monoP;
+        *fbDensityP, *lowCutP, *highCutP, *stereoP, *preP, *wetModeP, *mixP, *gainP, *pauseP, *monoP, *structureP, *stagesP;
     core::PresetManager presets;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PhaserProcessor)

@@ -213,7 +213,6 @@ void NoiseProfileReductionProcessor::getStateInformation (juce::MemoryBlock& des
     if (auto xml = state.createXml())
     {
         xml->setAttribute ("ofxVersion", kStateVersion);
-        xml->setAttribute ("scale", kStateScale); // built-in profiles sit 33 dB higher than before (scale 1)
         copyXmlToBinary (*xml, dest);
     }
 }
@@ -225,33 +224,12 @@ void NoiseProfileReductionProcessor::setStateInformation (const void* data, int 
         return;
     learnArmed.store (false); // a session saved with Learn on must not overwrite its profile when it opens
     OfxProcessor::setStateInformation (data, size);
-    if (auto* param = apvts.getParameter (ids::threshold)) // a value stored outside the range (older sessions: -20..100) is clamped
-    {
-        const float v = thrPtr->load(), c = juce::jlimit (-50.0f, 50.0f, v);
-        if (c != v)
-            param->setValueNotifyingHost (param->convertTo0to1 (c));
-    }
     for (int i = 0; i < kNumSlots; ++i)
     {
         auto p = std::make_unique<Profile>();
         if (! decode (xml->getStringAttribute (kSlotProperty[i]), xml->getDoubleAttribute (kSlotStepProperty[i]), *p))
             p->count = 0;
         putProfile (i, *p);
-    }
-
-    // A session without the marker was written when the built-in profiles were 33 dB lower: keep its sound.
-    if (! xml->hasAttribute ("scale"))
-    {
-        const int source = juce::jlimit (0, (int) kNumSources - 1, (int) std::lround (srcPtr->load()));
-        bool builtIn = source >= kNumSlots;
-        if (! builtIn)
-        {
-            const juce::SpinLock::ScopedLockType lock (slotLock);
-            builtIn = ! slots[source].valid();
-        }
-        if (builtIn)
-            if (auto* param = apvts.getParameter (ids::threshold))
-                param->setValueNotifyingHost (param->convertTo0to1 ((float) juce::jlimit (-50.0, 50.0, (double) thrPtr->load() - kBuiltInOffsetDb)));
     }
 }
 

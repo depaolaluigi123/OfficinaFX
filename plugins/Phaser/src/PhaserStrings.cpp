@@ -13,7 +13,7 @@ namespace
         { "panel.feedback", "Feedback network", "Rete di feedback" },
         { "panel.output", "Output", "Uscita" },
 
-        { "k.notches", "Notch count", "Numero notch" },
+        { "k.notches", "Notch count", "Avvallamenti" },
         { "k.minFreq", "Sweep low", "Sweep min" },
         { "k.maxFreq", "Sweep high", "Sweep max" },
         { "k.rate", "Rate", "Velocit\xc3\xa0" },
@@ -36,6 +36,13 @@ namespace
         { "c.sync", "Sync", "Sync" },
         { "c.wetMode", "Output mode", "Modo uscita" },
 
+        { "c.stages", "Stages", "Stadi" },
+        { "choice.Stages", "Stages", "Stadi" },
+        { "choice.Notches", "Notches", "Avvallamenti" },
+        { "choice.2", "2", "2" },
+        { "choice.4", "4", "4" },
+        { "choice.6", "6", "6" },
+        { "choice.8", "8", "8" },
         { "choice.Mix", "Mix", "Mix" },
         { "choice.Wet only", "Wet only", "Solo wet" },
 

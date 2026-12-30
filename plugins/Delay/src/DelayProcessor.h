@@ -20,6 +20,10 @@ public:
 
     core::PresetManager& getPresets() noexcept override { return presets; }
 
+    /** Position (turns, 0..1) and recorded level of the tape / drum engines, for the editor. */
+    float getMachinePhase() const noexcept { return engine.getMachinePhase(); }
+    float getSurfaceLevel (int i) const noexcept { return engine.getSurfaceLevel (i); }
+
 protected:
     void prepareDsp (double sampleRate, int maxBlockSize) override;
     void onHostReset() noexcept override;
@@ -43,7 +47,8 @@ private:
     Params params;
     std::atomic<float> *engineP, *timeP, *syncP, *feedbackP, *mixP, *outGainP, *hiPassP, *loPassP, *characterP,
         *modRateP, *modDepthP, *widthP, *phaseLP, *phaseRP, *freezeP, *duckP, *duckReleaseP, *offsetP, *snapP,
-        *split1P, *split2P, *fbSourceP, *monoP;
+        *split1P, *split2P, *fbSourceP, *monoP, *reverseP, *diffusionP, *modOnP, *modMonoP, *drumRecordP;
+    std::array<std::atomic<float>*, kNumHeads> headP {}, headLevelP {}, headPanP {};
     RawTap taps[kNumTaps + 1] {}; // the last one is the feedback tap
     RawBand bands[kNumBands] {};
     core::PresetManager presets;

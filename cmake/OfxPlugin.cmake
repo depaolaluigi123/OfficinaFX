@@ -8,6 +8,8 @@
 #                [TESTS <files> ...]                (default: tests/*.cpp, if any)
 #                [TEST_RATES <hz> ...]              (default: 44100 96000)
 #                [MIDI_INPUT]                       (flag, default off: advertise MIDI input to the host)
+#                [MIDI_OUTPUT]                      (flag, default off: the plugin sends MIDI to the host)
+#                [INSTRUMENT]                       (flag, default off: listed as an instrument; implies MIDI_INPUT)
 #                [LINK <targets> ...])              (extra libraries for the plugin and its tests)
 #
 # Creates, for a plugin that lives in plugins/<Name>:
@@ -22,7 +24,7 @@
 #
 # Nothing outside the plugin folder needs to change when a plugin is added.
 function(ofx_add_plugin)
-  set(options MIDI_INPUT)
+  set(options MIDI_INPUT MIDI_OUTPUT INSTRUMENT)
   set(one_value NAME PRODUCT_NAME PLUGIN_CODE DESCRIPTION ENTRY)
   set(multi_value VST3_CATEGORIES SOURCES LINK TESTS TEST_RATES)
   cmake_parse_arguments(OFXP "${options}" "${one_value}" "${multi_value}" ${ARGN})
@@ -82,10 +84,17 @@ function(ofx_add_plugin)
   endif()
   string(TOLOWER "${OFXP_NAME}" _name_lower)
 
-  if(OFXP_MIDI_INPUT)
+  set(_midi_in FALSE)
+  set(_midi_out FALSE)
+  set(_instrument FALSE)
+  if(OFXP_MIDI_INPUT OR OFXP_INSTRUMENT)
     set(_midi_in TRUE)
-  else()
-    set(_midi_in FALSE)
+  endif()
+  if(OFXP_MIDI_OUTPUT)
+    set(_midi_out TRUE)
+  endif()
+  if(OFXP_INSTRUMENT)
+    set(_instrument TRUE)
   endif()
 
   juce_add_plugin(${OFXP_NAME}
@@ -96,9 +105,9 @@ function(ofx_add_plugin)
     PRODUCT_NAME "${OFXP_PRODUCT_NAME}"
     DESCRIPTION "${OFXP_DESCRIPTION}"
     FORMATS ${OFX_PLUGIN_FORMATS}
-    IS_SYNTH FALSE
+    IS_SYNTH ${_instrument}
     NEEDS_MIDI_INPUT ${_midi_in}
-    NEEDS_MIDI_OUTPUT FALSE
+    NEEDS_MIDI_OUTPUT ${_midi_out}
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD ${_copy}

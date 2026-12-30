@@ -546,7 +546,7 @@ OFX_TEST (drift_seed_survives_presets_and_foreign_states)
         OFX_CHECK ((juce::int64) rig.proc.getState().state.getProperty (kDriftSeedProperty) == (juce::int64) seed);
     }
 
-    // a state without a seed (older or foreign) leaves the instance's own seed in place
+    // a state without a seed (foreign or damaged) leaves the instance's own seed in place
     const auto saved = saveState (rig);
     auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
     OFX_CHECK (xml != nullptr);

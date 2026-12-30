@@ -2,7 +2,7 @@
 
 # Officina Reverb - specifica
 
-Riverbero algoritmico (stereo, bypass dell'host, interruttore `mono`). Dieci algoritmi: Room, Hall, Chamber, Plate (quattro voci: brillante corta, neutra, calda, scura lunga), Ambience, Church, Spring-like, Reverse, Gated, Non-linear.
+Riverbero algoritmico (stereo, bypass dell'host, interruttore `mono`). Dodici algoritmi: Room, Hall, Chamber, Plate (quattro voci: brillante corta, neutra, calda, scura lunga), Ambience, Church, Spring-like, Reverse, Gated, Non-linear, Bloom (in italiano Fioritura: l'attacco cresce attraverso un filtro sparso crescente prima della coda), Vintage Digital (Digitale vintage: banda limitata, campionamento basso e convertitori grezzi attorno alla coda, modulazione più marcata).
 
 ## Motore
 - Coda: rete di 16 linee di ritardo con matrice di Hadamard, ritardi modulati con interpolazione di Hermite, diffusione con all-pass nel loop, decadimento a tre bande (rapporti basso / medio / alto e frequenze di incrocio) ricavato dall'RT60, diffusori d'ingresso, controlli di densita' e diffusione.

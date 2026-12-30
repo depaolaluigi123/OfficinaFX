@@ -92,8 +92,7 @@ void OfxHeaderBar::resized()
     menuButton.setBounds (r.removeFromRight (56));
     r.removeFromRight (8);
     bypass.setBounds (r.removeFromRight (74));
-    r.removeFromRight (4);
-    mono.setBounds (r.removeFromRight (64));
+    mono.setBounds (r.removeFromRight (68)); // 28 px of text would not leave a margin in 64
 
     // Wide editors use the full sizes. Narrow ones (below about 780 px) first lose the empty space after the title,
     // then part of the preset box; the buttons that still do not fit are hidden rather than cut.

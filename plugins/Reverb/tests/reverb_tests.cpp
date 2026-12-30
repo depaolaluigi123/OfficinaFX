@@ -198,7 +198,7 @@ OFX_TEST (rt60_other_decay_times)
         float decay;
     };
     for (const Case c : { Case { kRoom, 0.8f }, Case { kHall, 6.0f }, Case { kChamber, 1.2f }, Case { kPlate, 3.0f },
-                          Case { kChurch, 9.0f } })
+                          Case { kChurch, 9.0f }, Case { kVintageDigital, 2.5f } })
     {
         Rig rig;
         wetOnly (rig);
@@ -673,3 +673,72 @@ OFX_TEST (editor_renders) { ofxtest::checkEditorRenders<Plugin>(); }
 OFX_TEST (reset_clears_state) { ofxtest::checkResetClearsState<ofx::reverb::ReverbProcessor>(); }
 // Some hosts change the block size with the CPU load: the output must not change with it
 OFX_TEST (host_block_sizes) { ofxtest::checkBlockSizeIndependence<ofx::reverb::ReverbProcessor>(); }
+
+// ---------------------------------------------------------------------------- bloom and vintage digital
+OFX_TEST (bloom_swells_then_decays_and_is_linear)
+{
+    Rig rig;
+    wetOnly (rig);
+    rig.set (ids::algorithm, (float) kBloom);
+    rig.set (ids::decay, 3.0f); // window 1.05 s
+    const auto h = impulseResponse (rig, 9.0, 100);
+    auto level = [&h] (double from) { return ofxtest::rmsLinear (h, (size_t) samples (from), (size_t) samples (from + 0.15)); };
+    std::printf ("    bloom: rms %.5f at 0.1 s, %.5f at 1 s, %.5f at 4 s\n", level (0.1), level (1.0), level (4.0));
+    OFX_CHECK (level (1.0) > 2.0 * level (0.1) && level (4.0) < 0.5 * level (1.0));
+    const Signal after (h.begin() + samples (1.3), h.end());
+    const double measured = rt60 (bandpass (after, 1000.0));
+    std::printf ("    bloom 3 s: RT60 after the swell %.2f s\n", measured);
+    OFX_CHECK (measured > 3.0 * 0.8 && measured < 3.0 * 1.25);
+
+    // a second note adds up with the first: nothing is retriggered or ducked
+    auto run = [] (bool first, bool second)
+    {
+        Rig r;
+        wetOnly (r);
+        r.set (ids::algorithm, (float) kBloom);
+        r.set (ids::modDepth, 0.0f);
+        r.set ("analog", 0.0f);
+        Signal in ((size_t) samples (3.0), 0.0f);
+        if (first)
+            in[100] = 0.5f;
+        if (second)
+            in[(size_t) samples (0.4)] = 0.5f;
+        return r.run (in, 480).l;
+    };
+    const auto a = run (true, false), b = run (false, true), both = run (true, true);
+    double worst = 0.0;
+    for (size_t i = 0; i < both.size(); ++i)
+        worst = std::max (worst, std::abs ((double) both[i] - a[i] - b[i]));
+    OFX_CHECK (worst < 2.0e-3);
+}
+
+OFX_TEST (vintage_digital_is_band_limited_and_silent_on_silence)
+{
+    // energy of the tail above 12 kHz (noise in, fourth-order high-pass on the output)
+    auto top = [] (int algorithm)
+    {
+        Rig rig;
+        wetOnly (rig);
+        rig.set (ids::algorithm, (float) algorithm);
+        auto out = rig.run (ofxtest::noise (samples (2.0), 0.3f, 9), 480).l;
+        ofx::dsp::SvfFilter a, b;
+        for (auto* f : { &a, &b })
+        {
+            f->prepare (sampleRate());
+            f->set (ofx::dsp::SvfFilter::Mode::HighPass, 12000.0, 0.7071);
+        }
+        for (auto& v : out)
+            v = (float) b.process (a.process (v));
+        return ofxtest::rmsLinear (out, (size_t) samples (1.0), out.size());
+    };
+    const double hall = top (kHall), vintage = top (kVintageDigital);
+    std::printf ("    above 12 kHz: hall %.6f, vintage %.6f\n", hall, vintage);
+    OFX_CHECK (vintage < 0.15 * hall);
+
+    Rig quiet;
+    wetOnly (quiet);
+    quiet.set (ids::algorithm, (float) kVintageDigital);
+    quiet.set ("analog", 0.0f);
+    const auto none = quiet.run (ofxtest::silence (samples (1.0)), 480);
+    OFX_CHECK (ofxtest::peakLinear (none.l, 0, none.l.size()) == 0.0);
+}

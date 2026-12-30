@@ -197,6 +197,12 @@ void TimelineView::paint (juce::Graphics& g)
             db = t < b.window ? top : -200.0;
         else if (algo == kNonLinear)
             db = t < b.window ? top + 20.0 * std::log10 (std::max (1.0e-4, 1.0 - t / b.window)) : -200.0;
+        else if (algo == kBloom) // the swell, then the decay
+        {
+            const double w = ofx::dsp::BloomFir::window (b.decay);
+            const double s = std::sin (1.5707963267948966 * std::clamp (t / w, 0.0, 1.0));
+            db = t < w ? top + 20.0 * std::log10 (std::max (1.0e-2, s * s)) : top - 60.0 * (t - w) / b.decay;
+        }
         else
             db = top - 60.0 * t / b.decay;
         const float x = xFor (ms);

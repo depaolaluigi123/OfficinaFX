@@ -55,7 +55,12 @@ PhaserEditor::PhaserEditor (PhaserProcessor& p)
         add (std::make_unique<OfxChoice> (st, id, key), x, y, w, 34);
     };
 
+    // the switch in the title row of the panel chooses which of the two controls shows in the first place
+    add (std::make_unique<TwoWaySwitch> (st, ids::structure, kAccent), 208, 210, 192, 20);
     knob (ids::notches, "k.notches", 16, 232);
+    notchesControl = controls.back().get();
+    choice (ids::stages, "c.stages", 16, 250, 74);
+    stagesControl = controls.back().get();
     knob (ids::minFreq, "k.minFreq", 94, 232);
     knob (ids::maxFreq, "k.maxFreq", 172, 232);
     knob (ids::rate, "k.rate", 250, 232);
@@ -104,6 +109,9 @@ void PhaserEditor::refreshFromMeters()
     inMeter.setValue (1, level (kMeterInR));
     outMeter.setValue (0, level (kMeterOutL));
     outMeter.setValue (1, level (kMeterOutR));
+    const bool classic = (int) std::lround (proc.getState().getRawParameterValue (ids::structure)->load()) == kByStages;
+    notchesControl->setVisible (! classic);
+    stagesControl->setVisible (classic);
     view.repaint();
 }
 } // namespace ofx::phaser

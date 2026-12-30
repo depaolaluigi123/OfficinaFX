@@ -74,6 +74,12 @@ protected:
         and declares MIDI_INPUT in ofx_add_plugin(). */
     virtual void processMidi (const juce::MidiBuffer&) noexcept {}
 
+    /** Optional MIDI output, called on the audio thread at the end of every block (also when bypassed) if
+        producesMidi() is overridden to return true. `midi` arrives empty and holds what the host gets
+        for this block: sample positions 0 .. numSamples - 1. Such a plugin declares MIDI_OUTPUT in
+        ofx_add_plugin(). When bypassed, end the notes that are still on and send nothing else. */
+    virtual void writeMidi (juce::MidiBuffer& /*midi*/, int /*numSamples*/, bool /*bypassed*/) noexcept {}
+
     virtual void prepareDsp (double sampleRate, int maxBlockSize) = 0;
     /** Clears the plugin's audio history (delay lines, filter and oversampler states) without allocating.
         Called on the audio thread or while processing is stopped. Default: nothing. */
@@ -102,6 +108,7 @@ protected:
 private:
     static APVTS::ParameterLayout finishLayout (APVTS::ParameterLayout layout);
     void processInternal (juce::AudioBuffer<float>& buffer, bool bypassed);
+    void finishMidi (juce::MidiBuffer&, int numSamples, bool bypassed) noexcept;
     void pushDry (const juce::AudioBuffer<float>& buffer, int numSamples) noexcept;
     void readDry (float* dest, int channel, int numSamples, int delay) const noexcept;
 

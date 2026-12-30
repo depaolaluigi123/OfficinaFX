@@ -1,4 +1,4 @@
-// Officina Delay - DSP engine: Single, Ping-pong, Multi-tap and Multiband delays. GPLv3.
+// Officina Delay - DSP engine: Single, Ping-pong, Multi-tap, Multiband, Tape, Drum, Diffuse and Oil Can delays. GPLv3.
 #pragma once
 
 #include "DelayCommon.h"
@@ -6,12 +6,15 @@
 
 #include <ofx/dsp/Biquad.h>
 #include <ofx/dsp/Crossover.h>
+#include <ofx/dsp/DelayBlocks.h>
+#include <ofx/dsp/Diffuser.h>
 #include <ofx/dsp/FractionalDelay.h>
 #include <ofx/dsp/SmoothedParam.h>
 #include <ofx/dsp/SvfFilter.h>
 #include <ofx/dsp/TempoSync.h>
 
 #include <array>
+#include <atomic>
 #include <vector>
 
 namespace ofx::delay
@@ -49,9 +52,12 @@ struct Params
     double outGain = 1.0;   ///< linear
     double hiPass = 20.0, loPass = 20000.0;
     int character = kDigital;
+    bool modOn = false;       ///< switches modDepthMs and the depths of the bands
+    bool modMono = false;     ///< both channels move together, so their sum has no comb filter
     double modRate = 0.5, modDepthMs = 0.0;
     double width = 1.0; ///< 0 .. 2
     bool phaseL = false, phaseR = false, freeze = false;
+    bool reverse = false;     ///< repeats played backwards (single and ping-pong)
     double duck = 0.0;        ///< 0 .. 1
     double duckReleaseMs = 300.0;
     double offset = 1.0;      ///< right/left time ratio (ping-pong)
@@ -62,6 +68,11 @@ struct Params
     double split1 = 200.0, split2 = 2000.0;
     std::array<BandParams, kNumBands> bands;
     bool mono = false;
+    double diffusion = 0.6; ///< 0 .. 1 (Diffuse)
+    std::array<bool, kNumHeads> heads { true, true, true, true }; ///< playback heads of the machines
+    int recordHead = kRecordShort;                                 ///< active record head of tape and drum
+    std::array<double, kNumHeads> headLevel { 1.0, 0.8, 0.65, 0.5 }; ///< tape and drum, 0 .. 1
+    std::array<double, kNumHeads> headPan { -0.5, 0.5, -0.5, 0.5 };   ///< tape and drum, -1 .. +1
 };
 
 struct BlockMeters
@@ -71,8 +82,8 @@ struct BlockMeters
     double duckReduction = 0.0; ///< largest ducking this block, 0..1
 };
 
-/** Per-repeat colouration: Analog (soft saturation + darkening), Tape (saturation + softer top),
-    LoFi (sample-rate and bit-depth reduction). Digital leaves the signal untouched. */
+/** Per-repeat colouration: Analog Drive (soft saturation + darkening), Tape (saturation + softer top),
+    LoFi (sample-rate and bit-depth reduction), Analog BBD (bucket brigade). Digital leaves the signal untouched. */
 class CharacterStage
 {
 public:
@@ -80,35 +91,34 @@ public:
     {
         analogLp.prepare (fs, 4500.0);
         tapeLp.prepare (fs, 6500.0);
-        holdPeriod = std::max (2, (int) std::lround (fs / 11025.0));
+        lofi.prepare (fs);
+        bbd.prepare (fs);
         reset();
     }
     void reset() noexcept
     {
         analogLp.reset();
         tapeLp.reset();
-        held = 0.0;
-        counter = 0;
+        lofi.reset();
+        bbd.reset();
     }
-    double process (double x, int type) noexcept
+    /** `delaySamples` is the current delay time (the bucket brigade depends on it). */
+    double process (double x, int type, double delaySamples) noexcept
     {
         switch (type)
         {
             case kAnalog: return analogLp.process (std::tanh (1.4 * x) / 1.4);
             case kTape: return tapeLp.process (std::tanh (1.2 * x) / 1.2);
-            case kLoFi:
-                if (counter == 0)
-                    held = std::round (std::clamp (x, -4.0, 4.0) * 127.0) / 127.0;
-                counter = (counter + 1) % holdPeriod;
-                return held;
+            case kLoFi: return lofi.process (x);
+            case kBbd: return bbd.process (x, delaySamples);
             default: return x;
         }
     }
 
 private:
     util::LowPass1 analogLp, tapeLp;
-    double held = 0.0;
-    int counter = 0, holdPeriod = 4;
+    dsp::LoFiStage lofi;
+    dsp::BbdStage bbd;
 };
 
 /** High-pass and low-pass in a feedback loop (inactive at their extreme settings). */
@@ -194,10 +204,15 @@ public:
     void process (const Params& p, const dsp::HostTempo& tempo, float* left, float* right, int numSamples,
                   BlockMeters& meters);
 
+    // ---- machine state for the editor (safe to read from any thread)
+    float getMachinePhase() const noexcept { return shownPhase.load (std::memory_order_relaxed); }
+    float getSurfaceLevel (int i) const noexcept { return surface[(size_t) i].load (std::memory_order_relaxed); }
+
 private:
     double timeToSamples (double ms, int sync, const dsp::HostTempo& tempo) const noexcept;
     double maxDelay() const noexcept { return maxDelaySamples; }
     double clampDelay (double d) const noexcept { return std::clamp (d, 2.0, maxDelaySamples); }
+    double clampHead (double d) const noexcept { return std::clamp (d, 2.0, 2.0 * maxDelaySamples); } ///< the machines
     void configureLoops (const Params& p) noexcept;
     void clearEngineState (int engine);
 
@@ -205,6 +220,10 @@ private:
     void processStereo (const Params& p, double inL, double inR, double& wetL, double& wetR) noexcept;
     void processMultiTap (const Params& p, double inL, double inR, double& wetL, double& wetR) noexcept;
     void processMultiband (const Params& p, double inL, double inR, double& wetL, double& wetR) noexcept;
+    void processMachine (const Params& p, double inL, double inR, double& wetL, double& wetR) noexcept;
+    void recordSurface (float level, double headPos) noexcept;
+    void eraseSurface (double headPos) noexcept;
+    void clearSurface() noexcept;
 
     double fs = 44100.0, maxDelaySamples = 1000.0, smoothCoeff = 0.999;
     std::array<double, 2> stereoTarget { 0.0, 0.0 };
@@ -217,12 +236,32 @@ private:
     struct StereoChan
     {
         dsp::FractionalDelay line;
+        dsp::ReverseReader backwards;
         LoopState loop;
         double delaySm = 0.0, wowPhase = 0.0, flutterPhase = 0.0;
+        util::LowPass1 drumLp, drumLow; ///< drum tone: top and low cut
+        dsp::SvfFilter oilTop;          ///< oil can tone
+        util::LowPass1 oilLow;
+        dsp::Diffuser diffuser;
     };
     std::array<StereoChan, 2> chan;
     double modPhase = 0.0;
+    double reverseMix = 0.0, reverseStep = 0.001; ///< 0 = forwards, 1 = backwards (cross faded)
     std::array<double, 2> latchedDelay { 0.0, 0.0 };
+
+    // Tape and drum (they share the two lines of `chan`)
+    std::array<double, kNumHeads> headGain {};
+    std::array<double, kNumHeads> headVol {}, headLeft {}, headRight {}; ///< tape and drum: volume and pan gains
+    std::array<double, kNumHeads> headLeftTarget {}, headRightTarget {};
+    double shortMix = 0.0, shortStep = 0.001; ///< 0 = long record head, 1 = short (cross faded)
+    double modMix = 0.0, modStep = 0.001;     ///< the modulation switch, faded
+    double modSpread = 0.25, spreadStep = 1.0e-5; ///< lead of the right channel in cycles, 0 = mono (gliding)
+    double motorCoeff = 0.999, headCoeff = 0.999;
+    double diffusionSm = 0.6;
+    double machinePhase = 0.0, drumFlutterPhase = 0.0; ///< machine position in turns
+    int lastSegment = -1, lastErased = -1, lastRecord = -1;
+    std::atomic<float> shownPhase { 0.0f };
+    std::array<std::atomic<float>, kNumSurfaceSegments> surface {};
 
     // Multi-tap
     dsp::FractionalDelay tapLine;

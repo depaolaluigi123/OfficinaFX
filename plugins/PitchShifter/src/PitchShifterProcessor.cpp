@@ -35,6 +35,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout PitchShifterProcessor::creat
     layout.add (makeBool (ids::link, "Link voice gains", false));
     layout.add (makeFloat (ids::outGain, "Output gain", linearRange (-24.0f, 12.0f, 0.1f), 0.0f, "dB", 1));
 
+    // Declared off, so that a session or user preset saved without it keeps its sound; the constructor turns
+    // it on for a new instance.
+    layout.add (makeBool (ids::followScale, "Follow scale", true));
+    layout.add (makeChoice (ids::scaleKey, "Scale key", { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
+    layout.add (makeChoice (ids::scaleType, "Scale",
+                            { "Major", "Minor", "Harmonic minor", "Melodic minor", "Dorian", "Phrygian", "Lydian",
+                              "Mixolydian", "Locrian", "Major pentatonic", "Minor pentatonic", "Blues" }, 0));
+
     static const int defPitch[ids::kVoices] = { 4, 7, -5, 12, -12, 9 };
     static const float defPan[ids::kVoices] = { -60, 60, -30, 30, -80, 80 };
     for (int k = 1; k <= ids::kVoices; ++k)
@@ -65,8 +73,10 @@ PitchShifterProcessor::PitchShifterProcessor()
     for (int k = 1; k <= ids::kVoices; ++k)
         for (int f = 0; f < ids::kVoiceFields; ++f)
             pVoice[(size_t) k - 1][(size_t) f] = get (ids::voice ((ids::VoiceField) f, k));
+    pFollow = get (ids::followScale); pKey = get (ids::scaleKey); pScale = get (ids::scaleType);
     apvts.addParameterListener (ids::quality, this);
 }
+
 
 PitchShifterProcessor::~PitchShifterProcessor()
 {
@@ -106,6 +116,8 @@ void PitchShifterProcessor::resetAll() noexcept
     }
     for (auto& d : dryLine)
         d.reset();
+    tracker.reset();
+    snapGlide = true;
 }
 
 void PitchShifterProcessor::prepareDsp (double sampleRate, int)
@@ -128,6 +140,7 @@ void PitchShifterProcessor::prepareDsp (double sampleRate, int)
         v.countdown = 0;
         v.a1 = v.a2 = v.t1 = v.t2 = 0.0f;
     }
+    tracker.prepare (sampleRate);
     latencyHq = shift[0].pv.getLatencySamples();
     latencyLow = (int) (grain * 0.5) + 2; // the granular read tap sits 2 samples behind its nominal position
     for (auto& d : dryLine)
@@ -179,8 +192,33 @@ void PitchShifterProcessor::processDsp (juce::AudioBuffer<float>& buffer)
     const float outT = (float) dsp::dbToGain (pOutGain->load());
     const float mixT = pMix->load() * 0.01f;
 
+    // follow the scale: the wished intervals are moved to notes of the key
+    const bool follow = pFollow->load() > 0.5f;
+    if (follow && ! following)
+    {
+        tracker.reset();
+        snapGlide = true;
+    }
+    following = follow;
+    const int key = (int) std::lround (pKey->load());
+    const int scale = (int) std::lround (pScale->load());
+    int wish[1 + ids::kVoices];
+    wish[0] = (int) std::lround (pSemis->load());
+    for (int k = 0; k < ids::kVoices; ++k)
+        wish[1 + k] = (int) std::lround (pVoice[(size_t) k][ids::vPitch]->load());
+    const double glideSamples = 0.02 * fs;
+    if (snapGlide || ! follow)
+        for (size_t s = 0; s < glide.size(); ++s)
+        {
+            glide[s].snap (wish[s]);
+            sounding[s].store (wish[s]);
+        }
+    snapGlide = false;
+    int trackedNote = -2;
+
     // block-level targets
     const double shiftSt = pSemis->load() + pCents->load() * 0.01;
+    const double shiftCents = pCents->load() * 0.01;
     float dirTL = 0, dirTR = 0;
     double dirDelayT = lat;
     if (mode == kHarmony)
@@ -227,13 +265,38 @@ void PitchShifterProcessor::processDsp (juce::AudioBuffer<float>& buffer)
         const float dl = (float) dryLine[0].process (l, dd);
         const float dr = (float) dryLine[1].process (r, dd);
 
+        // control points: every 32 samples of the block; on a free running count while following, so that
+        // the glide does not depend on the block size
+        bool control = (i & 31) == 0;
+        if (follow)
+        {
+            const int note = tracker.push (0.5 * ((double) l + r));
+            control = ctl == 0;
+            ctl = (ctl + 1) & 31;
+            if (note != trackedNote || control)
+            {
+                trackedNote = note;
+                for (size_t s = 0; s < glide.size(); ++s)
+                {
+                    const int st = note < 0 ? wish[s] : scaleInterval (note, wish[s], key, scale);
+                    glide[s].set (st, glideSamples);
+                    sounding[s].store (st, std::memory_order_relaxed);
+                }
+            }
+            for (auto& g : glide)
+                g.advance();
+        }
+
         float oL = 0.0f, oR = 0.0f;
         if (mode == kShift)
         {
-            if ((i & 31) == 0)
+            if (control)
+            {
+                const double st = follow ? glide[0].value + shiftCents : shiftSt;
                 for (int c = 0; c < 2; ++c)
-                    shift[(size_t) c].pv.setParams (std::pow (2.0, shiftSt / 12.0), preserve, formantSt),
-                        shift[(size_t) c].gran.setSemitones (shiftSt);
+                    shift[(size_t) c].pv.setParams (std::pow (2.0, st / 12.0), preserve, formantSt),
+                        shift[(size_t) c].gran.setSemitones (st);
+            }
             const float wl = shift[0].run (l, hq);
             const float wr = mono ? wl : shift[1].run (r, hq);
             oL = dl + (wl - dl) * mixSm;
@@ -252,7 +315,7 @@ void PitchShifterProcessor::processDsp (juce::AudioBuffer<float>& buffer)
                 if (! v.active)
                     continue;
                 auto& p = pVoice[(size_t) k];
-                if ((i & 31) == 0)
+                if (control)
                 {
                     if (--v.countdown < 0)
                     {
@@ -263,7 +326,8 @@ void PitchShifterProcessor::processDsp (juce::AudioBuffer<float>& buffer)
                     const float as = 1.0f - std::exp (-32.0f / (0.15f * (float) fs));
                     v.a1 += (v.t1 - v.a1) * as;
                     v.a2 += (v.t2 - v.a2) * as;
-                    const double st = p[ids::vPitch]->load() + p[ids::vCents]->load() * 0.01 + anim * 0.18 * v.a1;
+                    const double pitch = follow ? glide[(size_t) k + 1].value : (double) p[ids::vPitch]->load();
+                    const double st = pitch + p[ids::vCents]->load() * 0.01 + anim * 0.18 * v.a1;
                     v.sh.pv.setParams (std::pow (2.0, st / 12.0), preserve, formantSt + p[ids::vFormant]->load());
                     v.sh.gran.setSemitones (st);
                 }
