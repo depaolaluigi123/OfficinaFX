@@ -47,6 +47,12 @@ if(MSVC)
 else()
   target_compile_options(ofx_nam PRIVATE -w)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_compile_options(ofx_nam PUBLIC "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/cmake/OldToolchains.h\"")
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+    target_link_libraries(ofx_nam PUBLIC stdc++fs) # GCC 8 keeps std::filesystem in a library of its own
+  endif()
+endif()
 set_target_properties(ofx_nam PROPERTIES FOLDER "OfficinaFX/libs")
 
 file(GLOB _rig_sources CONFIGURE_DEPENDS src/*.cpp)
